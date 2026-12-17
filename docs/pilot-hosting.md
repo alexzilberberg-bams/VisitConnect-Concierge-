@@ -77,7 +77,7 @@ The fictional hosted demo (worker `vc-concierge-demo`, env `concierge-demo` in `
 
 Settings on the worker (Workers & Pages → vc-concierge-demo → Settings → Build):
 
-- Git repository: `alexzilberberg-bams/VC-Concierge`, production branch `main`
+- Git repository: `alexzilberberg-bams/VisitConnect-Concierge-`, production branch `main`
 - Root directory: (repository root, leave blank)
 - Build command: `npm ci && npm run build`
 - Deploy command: `npx wrangler deploy`
