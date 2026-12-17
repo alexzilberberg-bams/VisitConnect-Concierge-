@@ -178,7 +178,8 @@ export function eligibilityInputFrom(record: { coverage?: string; carrier?: stri
 // Membership status (VC Concierge) ---------------------------------------
 // Front desks at concierge practices check that a membership is current, not insurance coverage. A billing-system
 // adapter (for example, Hint Health) can implement MembershipAdapter; until then the demo adapter answers.
-export type MembershipCheckStatus = 'active' | 'past-due' | 'lapsed' | 'not-found';
+// 'pending' (joined, first payment not made) and 'unknown' (billing system did not answer) come from live adapters.
+export type MembershipCheckStatus = 'active' | 'past-due' | 'lapsed' | 'not-found' | 'pending' | 'unknown';
 export type MembershipCheck = { status: MembershipCheckStatus; plan: string; source: 'demo' | 'billing-system'; message: string; checkedAt: string; checkedBy: string };
 export type MembershipInput = { name: string; dob: string; phone: string };
 export interface MembershipAdapter { id: string; live: boolean; check(input: MembershipInput): Promise<Omit<MembershipCheck, 'checkedAt' | 'checkedBy'>> }

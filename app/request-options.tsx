@@ -9,7 +9,7 @@ import { formatCents, paymentDescriptionOptions, type EligibilityResult, type Me
 type Summary = { options: { billingModel?: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: string; stripe: boolean; athenaBooking?: boolean }; payments: PaymentRecord[]; passStatus: string | null; reviewAllowed: boolean; reviewRequestedAt: string | null; eligibility: EligibilityResult | null; membershipCheck: MembershipCheck | null; booking: BookingRecord | null };
 const call = (operation: string, payload: Record<string, unknown>, timeoutMs?: number) => browserJson('/api/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation, ...payload }), cache: 'no-store' }, timeoutMs);
 const when = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }).format(new Date(value));
-const membershipLabel = { active: 'Active', 'past-due': 'Payment past due', lapsed: 'Membership ended', 'not-found': 'No membership found' } as const;
+const membershipLabel = { active: 'Active', 'past-due': 'Payment past due', lapsed: 'Membership ended', 'not-found': 'No membership found', pending: 'Waiting for first payment', unknown: 'Billing system did not answer' } as const;
 const eligibilityLabel = { active: 'Active coverage', inactive: 'Not active', unknown: 'No answer from payer' } as const;
 const bookingLabel = { 'not-connected': 'Held in VC Concierge. The EHR is not connected, so add it to the EHR schedule.', booked: 'Booked in the EHR', 'needs-staff': 'Needs staff to book in the EHR' } as const;
 

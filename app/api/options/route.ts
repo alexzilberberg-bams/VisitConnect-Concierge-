@@ -5,6 +5,8 @@ import { liveScheduling } from '../../../lib/server/scheduling-source';
 import { bookRecordInAthena } from '../../../lib/staff-athena-booking';
 import { readBrowserJson, RequestBoundaryError } from '../../../lib/request-boundary';
 import type { Practice } from '../../../lib/demo';
+import { checkMembership, hintConfigured, hintMembershipAdapter, vcBillingMembershipAdapter, type ChainedMembershipAdapter } from '../../../lib/membership-adapters';
+import { membershipsForPhone } from '../../../lib/server/memberships';
 import { defaultPracticeOptions, demoEligibilityAdapter, demoMembershipAdapter, membershipInputFrom, type MembershipCheck, eligibilityInputFrom, parseAmountCents, reviewMessage, reviewRequestAllowed, stripeCheckoutForm, validPaymentDescription, type EligibilityResult, type PaymentRecord } from '../../../lib/practice-options';
 
 export const dynamic = 'force-dynamic';
@@ -137,7 +139,10 @@ export async function POST(request: Request) {
       if (options.billingModel === 'insurance') return json({ error: 'This practice does not use memberships. Change Billing in Practice setup first.' }, 409);
       const input = membershipInputFrom(record);
       if (!input) return json({ error: record.membership === 'joining' ? 'This patient wants to join, so there is no membership to check yet.' : 'This request has no membership to check.' }, 409);
-      const answer = await demoMembershipAdapter.check(input);
+      // Hint Health when its key is set, then VC Concierge's own membership billing, then the demo answer.
+      const hint = hintConfigured(getRuntimeBindings());
+      const chain: ChainedMembershipAdapter[] = [...(hint ? [hintMembershipAdapter(hint)] : []), vcBillingMembershipAdapter(phone => membershipsForPhone(db, phone))];
+      const { adapter: _adapter, ...answer } = await checkMembership(chain, input, demoMembershipAdapter);
       const membershipCheck: MembershipCheck = { ...answer, checkedAt: now, checkedBy: user.name };
       await db.batch([
         db.prepare("UPDATE intake_requests SET data_json = json_set(data_json, '$.membershipCheck', json(?)), updated_at = ? WHERE tenant_id = ? AND id = ?").bind(JSON.stringify(membershipCheck), now, TENANT_ID, record.id),

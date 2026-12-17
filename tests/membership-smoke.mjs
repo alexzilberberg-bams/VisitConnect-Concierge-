@@ -57,7 +57,12 @@ const failing = (await members('enroll', { membershipId: crypto.randomUUID(), na
 assert.equal(failing.status, 'pending'); assert.equal(failing.failedAttempts, 1);
 await members('enroll', { membershipId: crypto.randomUUID(), name: 'X', dob: '1966-07-08', phone: '123', planId: 'couple', interval: 'year' }, 422);
 
-// Membership check now reads VC Concierge's own records first.
+// Membership check now reads VC Concierge's own records first, then the demo answer for people it doesn't bill.
+const memberRequest = async (name, phone) => { const i = { ...intake(name, phone, ''), membership: 'member', agreement: '' }; const { slots: open } = await demo('availability', { intake: i }); return (await demo('submit', { intake: { ...i, slotId: open[0].id, idempotencyKey: crypto.randomUUID() } }, 201)).requestId; };
+const billed = (await post('/api/options', 'membership-check', { requestId: await memberRequest('Finley Fictional', '561-555-0142') })).membershipCheck;
+assert.equal(billed.status, 'active'); assert.equal(billed.source, 'billing-system'); assert.equal(billed.plan, 'Individual (monthly)');
+const unknown = (await post('/api/options', 'membership-check', { requestId: await memberRequest('Gale Fictional', '561-555-0140') })).membershipCheck;
+assert.equal(unknown.source, 'demo'); assert.equal(unknown.status, 'lapsed');
 // Cancel: a paid membership stays active until the end of the paid period; an unpaid one ends now.
 const { membership: ending } = await members('cancel', { membershipId: renewed.id, expectedVersion: renewed.version });
 assert.equal(ending.status, 'active'); assert.equal(ending.cancelAtPeriodEnd, true);
