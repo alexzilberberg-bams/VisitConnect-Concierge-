@@ -22,7 +22,7 @@
     }
   ],
   // Hosted VC Concierge demo with fictional data only (no BAA). It needs its own Worker and its own D1 database:
-  // never reuse VisitConnect's visitconnect-demo database. Create the D1 database, put its ID below, then deploy
+  // never reuse VisitConnect's visitconnect-demo database. Deploy
   // with CLOUDFLARE_ENV=concierge-demo. Secrets (MFA_ENCRYPTION_KEY, ATHENA_CLIENT_ID, ATHENA_CLIENT_SECRET) are set
   // on the worker in Cloudflare and never go in this file.
   "env": {
@@ -35,7 +35,7 @@
         {
           "binding": "DB",
           "database_name": "vc-concierge-demo",
-          "database_id": "00000000-0000-0000-0000-000000000002",
+          "database_id": "fc063e7c-b1a0-422f-b0fe-4bfc7e597a72",
           "migrations_dir": "drizzle"
         }
       ]
