@@ -1,6 +1,6 @@
 # Specialty starter setup
 
-A repeatable onboarding offer: start a new practice from its specialty's template, then adjust it with the practice. Templates live in `lib/specialty-templates.ts`. Available now: primary care, cardiology, dermatology, gastroenterology (GI).
+A repeatable onboarding offer: start a new practice from its specialty's template, then adjust it with the practice. Templates live in `lib/specialty-templates.ts`. Available now: concierge medicine (membership primary care, the VC Concierge default), primary care, cardiology, dermatology, gastroenterology (GI), dental and veterinary.
 
 ## What a template gives the practice
 
@@ -22,7 +22,7 @@ Booking hours are not part of a template. They come from each doctor's schedule 
 | 4. Turn on the specialty questions and publish | Practice admin | 5 minutes |
 | 5. Test booking end to end with a fictional patient | BAMS + practice | 30 minutes |
 
-Typical total per template: primary care and dermatology 2 to 3 hours; cardiology and GI 3 to 4 hours (more visit types and referral rules).
+Typical total per template: primary care and dermatology 2 to 3 hours; concierge, cardiology and GI 3 to 4 hours (more visit types, referral rules or membership setup).
 
 ## What the practice provides
 
@@ -31,7 +31,7 @@ Typical total per template: primary care and dermatology 2 to 3 hours; cardiolog
 - Accepted insurance plans and whether self-pay is offered
 - Which visit types need a referral
 - Front-desk phone number and after-hours instructions
-- Specialty extras: device-clinic rules (cardiology), self-pay services and photo instructions (dermatology), procedure prep instructions (GI)
+- Specialty extras: membership tiers and fees, the attorney-reviewed membership agreement, after-hours protocol, telehealth link and house-call area (concierge); device-clinic rules (cardiology), self-pay services and photo instructions (dermatology), procedure prep instructions (GI)
 
 ## Notes
 
