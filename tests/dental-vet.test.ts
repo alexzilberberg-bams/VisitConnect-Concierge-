@@ -7,7 +7,7 @@ import { specialtyTemplates } from '../lib/specialty-templates.ts';
 import { t } from '../lib/i18n.ts';
 
 const general = Object.fromEntries(questionnaireKeys.map(k => [k, 'None reported']));
-const vetPractice: Practice = { ...initialPractice, options: { ...defaultPracticeOptions, practiceType: 'veterinary' } };
+const vetPractice: Practice = { ...initialPractice, options: { ...defaultPracticeOptions, billingModel: 'insurance', practiceType: 'veterinary' } };
 const petVisit = () => ({ ...emptyIntake(), bookingFor: 'other' as const, contactRelationship: 'owner' as const, contactName: 'Jordan Rivera', name: 'Biscuit', petSpecies: 'dog' as const, petBreed: 'Beagle', dob: '2020-03-01', phone: '2125550142', email: 'jordan@example.com', address: '123 Fictional Street', specialtyId: 'spec-primary-care', serviceId: 'svc-sick', doctorId: 'prov-101', slotId: demoSlots('prov-101')[0].id, coverage: 'self-pay' as const, consent: true, signature: 'Jordan Rivera', formsVersion: initialPractice.formsVersion, revision: initialPractice.revision, idempotencyKey: 'demo-vet-visit-000001', questionnaire: encodeQuestionnaire(general, undefined, VET_QUESTIONNAIRE_VERSION) });
 
 test('practice type defaults to medical and only accepts medical or veterinary', () => {

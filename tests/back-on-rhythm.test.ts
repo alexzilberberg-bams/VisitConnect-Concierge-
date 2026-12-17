@@ -6,7 +6,7 @@ import { emptyIntake, demoSlots, createHandoff, publishPractice } from '../lib/d
 
 test('Back on Rhythm consultation creates a guarded TRIARQ demo handoff', () => {
   const doctor = p.scheduling.doctors[0];
-  const d = { ...emptyIntake(), questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(key => [key, 'None reported']))), name: 'Taylor Demo', dob: '1990-01-01', phone: '2125550142', email: 'taylor@example.com', address: '123 Fictional Street', specialtyId: 'bor-demo-ep', serviceId: 'bor-demo-consult', doctorId: doctor.id, slotId: demoSlots(doctor.id)[0].id, coverage: 'self-pay' as const, consent: true, signature: 'Taylor Demo', formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: 'demo-bor-test-0001' };
+  const d = { ...emptyIntake(), membership: 'member' as const, questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(key => [key, 'None reported']))), name: 'Taylor Demo', dob: '1990-01-01', phone: '2125550142', email: 'taylor@example.com', address: '123 Fictional Street', specialtyId: 'bor-demo-ep', serviceId: 'bor-demo-consult', doctorId: doctor.id, slotId: demoSlots(doctor.id)[0].id, coverage: 'self-pay' as const, consent: true, signature: 'Taylor Demo', formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: 'demo-bor-test-0001' };
   const handoff = createHandoff(p, d);
   assert.equal(handoff.emr, 'TRIARQ'); assert.equal(handoff.writeMode, 'disabled');
   assert.ok(handoff.mapping?.providerEmrId.startsWith('DEMO-UNMAPPED'));

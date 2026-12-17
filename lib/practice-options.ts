@@ -9,10 +9,14 @@ export type BookingMode = 'request' | 'instant';
 // familyBooking: a parent, guardian or other family member can make the request for the patient.
 // practiceType 'veterinary' asks for the owner and the pet; 'medical' (the default) covers medical and dental.
 export type PracticeType = 'medical' | 'veterinary';
-export type PracticeOptions = { practiceType: PracticeType; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean };
+// How the practice is paid. 'hybrid' (the VC Concierge default): patients pay a membership fee and visits may also be
+// billed to insurance. 'membership': membership only, no insurance at booking. 'insurance': a conventional practice.
+export type BillingModel = 'insurance' | 'hybrid' | 'membership';
+export const billingModels: readonly BillingModel[] = ['hybrid', 'membership', 'insurance'];
+export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean };
 // athenaScheduling: read each doctor's open times from athenahealth (sandbox for now). athenaBooking: also book
 // them back into athenahealth and match or create the patient's chart. Both are off by default.
-export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
+export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
 
 const reviewHosts = ['g.page', 'www.google.com', 'google.com', 'search.google.com', 'maps.google.com', 'maps.app.goo.gl', 'g.co'];
 // Only Google review destinations are accepted, so a published practice cannot send patients to an arbitrary site.
@@ -41,11 +45,13 @@ export function readPracticeOptions(input: unknown, previous: Partial<PracticeOp
   if (specialtyTemplate !== '' && !isSpecialtyTemplateId(specialtyTemplate)) throw new Error('Choose a specialty starter setup or Off.');
   const practiceType = p.practiceType === undefined ? base.practiceType : p.practiceType;
   if (practiceType !== 'medical' && practiceType !== 'veterinary') throw new Error('Choose medical or veterinary practice type.');
+  const billingModel = p.billingModel === undefined ? base.billingModel : p.billingModel;
+  if (!billingModels.includes(billingModel)) throw new Error('Choose hybrid, membership only or insurance billing.');
   const athenaDepartmentId = p.athenaDepartmentId === undefined ? base.athenaDepartmentId : p.athenaDepartmentId;
   if (typeof athenaDepartmentId !== 'string' || !/^\d{0,10}$/.test(athenaDepartmentId.trim())) throw new Error('The athenahealth department ID is a number, such as 1.');
   const athenaScheduling = bool('athenaScheduling');
   if (athenaScheduling && !athenaDepartmentId.trim()) throw new Error('Enter the athenahealth department ID to turn on athenahealth scheduling.');
-  return { practiceType, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking') };
+  return { practiceType, billingModel, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking') };
 }
 
 // Payments ---------------------------------------------------------------

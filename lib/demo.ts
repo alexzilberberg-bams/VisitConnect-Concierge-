@@ -1,12 +1,13 @@
 import { defaultSchedulingConfig, getEligibleDoctors, normalizeSchedulingConfig, type SchedulingConfig } from './scheduling.ts';
 
 import { readQuestionnaire, QUESTIONNAIRE_VERSION, VET_QUESTIONNAIRE_VERSION } from './questionnaires.ts';
-import { readPracticeOptions, type PracticeOptions, type EligibilityResult } from './practice-options.ts';
+import { readPracticeOptions, defaultPracticeOptions, type BillingModel, type PracticeOptions, type EligibilityResult } from './practice-options.ts';
 
 export const languages = ['en', 'es', 'pt', 'ru', 'ht'] as const;
 export type Language = typeof languages[number];
 export type Practice = { revision: string; name: string; emrVendor?: 'Athena' | 'TRIARQ'; frontDeskPhone?: string; scheduling: SchedulingConfig; carriers: string[]; selfPay: boolean; referralServices: string[]; formsVersion: string; options?: PracticeOptions };
-export const initialPractice: Practice = { revision: 'demo-1', name: 'Harbor Medical', frontDeskPhone: '', scheduling: defaultSchedulingConfig, carriers: ['Aetna', 'Blue Cross Blue Shield', 'Cigna', 'UnitedHealthcare', 'Medicare'], selfPay: true, referralServices: ['svc-cardio-consult'], formsVersion: '1' };
+// A conventional insurance practice, used by tests of the insurance flow.
+export const initialPractice: Practice = { revision: 'demo-1', name: 'Harbor Medical', frontDeskPhone: '', scheduling: defaultSchedulingConfig, carriers: ['Aetna', 'Blue Cross Blue Shield', 'Cigna', 'UnitedHealthcare', 'Medicare'], selfPay: true, referralServices: ['svc-cardio-consult'], formsVersion: '1', options: { ...defaultPracticeOptions, billingModel: 'insurance' } };
 // Family booking: when bookingFor is 'other', name/dob/address are the patient's and phone/email are the
 // contact person's (contactName), who signs with their own name.
 export const relationships = ['parent', 'guardian', 'spouse', 'adultChild', 'caregiver', 'otherFamily'] as const;
@@ -14,8 +15,14 @@ export type Relationship = typeof relationships[number];
 // Veterinary practices: the owner is the contact (relationship 'owner') and name/dob/petSpecies/petBreed describe the pet.
 export const petSpeciesList = ['dog', 'cat', 'bird', 'rabbit', 'reptile', 'otherPet'] as const;
 export type PetSpecies = typeof petSpeciesList[number];
-export type Intake = { language: Language; kind: 'new' | 'existing'; bookingFor: 'self' | 'other'; contactName: string; contactRelationship: Relationship | 'owner' | ''; petSpecies: PetSpecies | ''; petBreed: string; action: 'schedule' | 'refill' | 'referral' | 'records' | 'frontdesk' | 'doctorQuestion'; name: string; dob: string; phone: string; email: string; address: string; specialtyId: string; serviceId: string; doctorId: string; slotId: string; coverage: 'insurance' | 'self-pay' | ''; carrier: string; memberId: string; referral: string; medication: string; pharmacy: string; destination: string; details: string; consent: boolean; signature: string; questionnaire: string; formsVersion: string; revision: string; idempotencyKey: string };
-export const emptyIntake = (): Intake => ({ language: 'en', kind: 'new', bookingFor: 'self', contactName: '', contactRelationship: '', petSpecies: '', petBreed: '', action: 'schedule', name: '', dob: '', phone: '', email: '', address: '', specialtyId: '', serviceId: '', doctorId: '', slotId: '', coverage: '', carrier: '', memberId: '', referral: '', medication: '', pharmacy: '', destination: '', details: '', consent: false, signature: '', questionnaire: '', formsVersion: '', revision: '', idempotencyKey: '' });
+export type Intake = { language: Language; kind: 'new' | 'existing'; bookingFor: 'self' | 'other'; contactName: string; contactRelationship: Relationship | 'owner' | ''; petSpecies: PetSpecies | ''; petBreed: string; action: 'schedule' | 'refill' | 'referral' | 'records' | 'frontdesk' | 'doctorQuestion'; name: string; dob: string; phone: string; email: string; address: string; specialtyId: string; serviceId: string; doctorId: string; slotId: string; coverage: 'insurance' | 'self-pay' | ''; membership: Membership; carrier: string; memberId: string; referral: string; medication: string; pharmacy: string; destination: string; details: string; consent: boolean; signature: string; questionnaire: string; formsVersion: string; revision: string; idempotencyKey: string };
+export const emptyIntake = (): Intake => ({ language: 'en', kind: 'new', bookingFor: 'self', contactName: '', contactRelationship: '', petSpecies: '', petBreed: '', action: 'schedule', name: '', dob: '', phone: '', email: '', address: '', specialtyId: '', serviceId: '', doctorId: '', slotId: '', coverage: '', membership: '', carrier: '', memberId: '', referral: '', medication: '', pharmacy: '', destination: '', details: '', consent: false, signature: '', questionnaire: '', formsVersion: '', revision: '', idempotencyKey: '' });
+// Membership (VC Concierge): the patient says whether they are already a member or would like to join. Staff confirm it.
+export type Membership = 'member' | 'joining' | '';
+export const billingModelOf = (p: Pick<Practice, 'options'>): BillingModel => p.options?.billingModel ?? defaultPracticeOptions.billingModel;
+// Insurance is offered at booking unless the practice is membership only.
+export const insuranceOffered = (p: Pick<Practice, 'options'>) => billingModelOf(p) !== 'membership';
+export const membershipAsked = (p: Pick<Practice, 'options'>) => billingModelOf(p) !== 'insurance';
 export type AddressParts = { line1: string; line2: string; city: string; state: string; zip: string };
 export const emptyAddress: AddressParts = { line1: '', line2: '', city: '', state: '', zip: '' };
 export const composeAddress = (a: AddressParts): string => { const place = [a.city.trim(), [a.state.trim().toUpperCase(), a.zip.trim()].filter(Boolean).join(' ')].filter(Boolean).join(', '); return [a.line1.trim(), a.line2.trim(), place].filter(Boolean).join(', '); };
@@ -77,16 +84,17 @@ const realDob = (value: string, now: Date) => /^\d{4}-\d{2}-\d{2}$/.test(value) 
 // availableSlots is the live or demo inventory the server just read; it defaults to generated demo times.
 // Book first: an appointment request may arrive with no coverage, questionnaire or signature yet.
 // The patient completes those onboarding steps after booking (see onboardingErrors).
-export const onboardingFields = ['coverage', 'carrier', 'memberId', 'referral', 'questionnaire', 'consent', 'signature'] as const;
-export const onboardingErrorCodes = ['coverageError', 'referralError', 'questionnaireError', 'consentError'];
-export const isBookingOnly = (d: Pick<Intake, 'action' | 'coverage' | 'questionnaire' | 'consent' | 'signature'>) => d.action === 'schedule' && !d.coverage && !d.questionnaire && !d.consent && !d.signature;
+export const onboardingFields = ['coverage', 'membership', 'carrier', 'memberId', 'referral', 'questionnaire', 'consent', 'signature'] as const;
+export const onboardingErrorCodes = ['coverageError', 'membershipError', 'referralError', 'questionnaireError', 'consentError'];
+export const isBookingOnly = (d: Pick<Intake, 'action' | 'coverage' | 'questionnaire' | 'consent' | 'signature'> & { membership?: Membership }) => d.action === 'schedule' && !d.coverage && !d.membership && !d.questionnaire && !d.consent && !d.signature;
 export function validateIntake(p: Practice, raw: unknown, now = new Date(), availableSlots?: Slot[]): string[] {
   const errors = validateFullIntake(p, raw, now, availableSlots);
   return raw && typeof raw === 'object' && isBookingOnly(raw as Intake) ? errors.filter(e => !onboardingErrorCodes.includes(e)) : errors;
 }
 // Errors in the onboarding steps of a booked appointment, checked against the saved booking.
 export function onboardingErrors(p: Practice, booked: Intake, patch: Partial<Intake>): string[] {
-  const merged = { ...booked, revision: p.revision, formsVersion: patch.formsVersion ?? booked.formsVersion } as Intake;
+  // Requests saved before membership existed have no membership field.
+  const merged = { ...booked, membership: booked.membership ?? '', revision: p.revision, formsVersion: patch.formsVersion ?? booked.formsVersion } as Intake;
   for (const key of onboardingFields) if (patch[key] !== undefined) (merged as Record<string, unknown>)[key] = patch[key];
   if (isBookingOnly(merged)) return ['consentError'];
   const errors = validateFullIntake(p, merged, new Date(), [{ id: booked.slotId, startsAt: booked.slotId.split('|')[1] ?? '' }]);
@@ -122,7 +130,8 @@ function validateFullIntake(p: Practice, raw: unknown, now = new Date(), availab
     if (!readQuestionnaire(d.questionnaire, p.options?.specialtyTemplate || '', vet ? VET_QUESTIONNAIRE_VERSION : QUESTIONNAIRE_VERSION)) errors.push('questionnaireError');
     if (!getEligibleDoctors(p.scheduling, d.kind, d.specialtyId, d.serviceId).some(x => x.id === d.doctorId)) errors.push('eligibilityError');
     if (!(availableSlots ?? demoSlots(d.doctorId, now)).some(x => x.id === d.slotId)) errors.push('slotError');
-    if (d.coverage === 'self-pay' ? !p.selfPay : d.coverage !== 'insurance' || !p.carriers.includes(d.carrier) || !d.memberId.trim()) errors.push('coverageError');
+    if (!insuranceOffered(p) ? d.coverage !== '' : d.coverage === 'self-pay' ? !p.selfPay : d.coverage !== 'insurance' || !p.carriers.includes(d.carrier) || !d.memberId.trim()) errors.push('coverageError');
+    if (membershipAsked(p) ? !['member', 'joining'].includes(d.membership) : d.membership !== '') errors.push('membershipError');
     if (d.coverage === 'insurance' && p.referralServices.includes(d.serviceId) && !d.referral.trim()) errors.push('referralError');
   }
   if (d.action === 'refill' && (!d.medication.trim() || !d.pharmacy.trim())) errors.push('refillError');
@@ -133,7 +142,7 @@ export function relevantIntake(input: Intake): Intake {
   const d = Object.fromEntries(Object.keys(emptyIntake()).map(key => [key, key === 'questionnaire' ? input.questionnaire ?? '' : input[key as keyof Intake]])) as Intake;
   if (d.action !== 'schedule') {
     d.specialtyId = ''; d.serviceId = ''; d.slotId = ''; d.questionnaire = '';
-    d.coverage = ''; d.carrier = ''; d.memberId = ''; d.referral = '';
+    d.coverage = ''; d.membership = ''; d.carrier = ''; d.memberId = ''; d.referral = '';
     if (d.action !== 'doctorQuestion') d.doctorId = '';
   } else if (d.coverage !== 'insurance') {
     d.carrier = ''; d.memberId = ''; d.referral = '';
@@ -146,6 +155,16 @@ export function relevantIntake(input: Intake): Intake {
   if (!['referral', 'records', 'frontdesk', 'doctorQuestion'].includes(d.action)) d.details = '';
   return d;
 }
+// What staff still have to do about payment for a request.
+export function coverageStatusOf(d: Pick<Intake, 'action' | 'coverage' | 'questionnaire' | 'consent' | 'signature'> & { membership?: Membership }) {
+  if (d.action !== 'schedule') return 'not-applicable';
+  if (isBookingOnly(d)) return 'onboarding-pending';
+  return d.coverage === 'insurance' ? 'staff-review-required' : d.coverage === 'self-pay' ? 'self-pay' : 'membership-only';
+}
+// Patient-reported, so staff confirm a member's status before the visit.
+export function membershipStatusOf(d: { action: string; membership?: Membership }) {
+  return d.action !== 'schedule' || !d.membership ? 'not-applicable' : d.membership === 'member' ? 'member-reported' : 'wants-to-join';
+}
 export function createHandoff(p: Practice, d: Intake, now = new Date(), availableSlots?: Slot[]) {
   const errors = validateIntake(p, d, now, availableSlots);
   if (errors.length) throw new Error(errors.join(','));
@@ -153,7 +172,7 @@ export function createHandoff(p: Practice, d: Intake, now = new Date(), availabl
   const specialty = p.scheduling.specialties.find(s => s.id === d.specialtyId);
   const service = specialty?.services.find(s => s.id === d.serviceId);
   const doctor = p.scheduling.doctors.find(s => s.id === d.doctorId);
-  return { ...d, practiceName: p.name, id: `thin-${d.idempotencyKey}`, intakeChannel: 'visitconnect' as const, createdAt: now.toISOString(), status: 'pending', assignee: d.action === 'frontdesk' ? 'Front desk' : d.action === 'doctorQuestion' ? `Clinical team · ${doctor!.name}` : d.action === 'refill' || d.action === 'referral' ? 'Clinical team' : d.action === 'records' ? 'Records team' : 'Scheduling team', identityStatus: 'staff-verification-required', coverageStatus: d.action !== 'schedule' ? 'not-applicable' : !d.coverage ? 'onboarding-pending' : d.coverage === 'insurance' ? 'staff-review-required' : 'self-pay', onboarding: d.action !== 'schedule' ? 'not-applicable' as const : isBookingOnly(d) ? 'pending' as const : 'complete' as const, writeMode: 'disabled', emr: p.emrVendor || 'Athena', mapping: d.action === 'schedule' ? { specialtyEmrId: specialty!.emrId, appointmentTypeEmrId: service!.emrId, providerEmrId: doctor!.emrId } : null, appointment: d.action === 'schedule' ? `${specialty!.name} · ${service!.name} · ${doctor!.name}` : null, signatureAt: d.signature ? now.toISOString() : '' };
+  return { ...d, practiceName: p.name, id: `thin-${d.idempotencyKey}`, intakeChannel: 'visitconnect' as const, createdAt: now.toISOString(), status: 'pending', assignee: d.action === 'frontdesk' ? 'Front desk' : d.action === 'doctorQuestion' ? `Clinical team · ${doctor!.name}` : d.action === 'refill' || d.action === 'referral' ? 'Clinical team' : d.action === 'records' ? 'Records team' : 'Scheduling team', identityStatus: 'staff-verification-required', coverageStatus: coverageStatusOf(d), membershipStatus: membershipStatusOf(d), onboarding: d.action !== 'schedule' ? 'not-applicable' as const : isBookingOnly(d) ? 'pending' as const : 'complete' as const, writeMode: 'disabled', emr: p.emrVendor || 'Athena', mapping: d.action === 'schedule' ? { specialtyEmrId: specialty!.emrId, appointmentTypeEmrId: service!.emrId, providerEmrId: doctor!.emrId } : null, appointment: d.action === 'schedule' ? `${specialty!.name} · ${service!.name} · ${doctor!.name}` : null, signatureAt: d.signature ? now.toISOString() : '' };
 }
 export type StaffNote = { id: string; text: string; actorId: string; actor: string; createdAt: string };
 // Instant booking: the slot is held in VC Concierge at submission; the EHR write, when connected, is recorded here.
@@ -177,7 +196,7 @@ export function correctionStep(errors: string[]): number | null {
   const groups = [
     ['identityError', 'registrationError', 'contactError', 'petError'],
     ['eligibilityError', 'slotError', 'slotTaken', 'existingRequired', 'refillError', 'detailsError', 'questionError', 'doctorError'],
-    ['coverageError', 'referralError'],
+    ['coverageError', 'membershipError', 'referralError'],
     ['questionnaireError', 'consentError'],
   ];
   const index = groups.findIndex(group => group.some(error => errors.includes(error)));
