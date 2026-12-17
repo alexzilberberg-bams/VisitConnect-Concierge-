@@ -1,7 +1,7 @@
 import { defaultSchedulingConfig, getEligibleDoctors, normalizeSchedulingConfig, type SchedulingConfig } from './scheduling.ts';
 
 import { readQuestionnaire, QUESTIONNAIRE_VERSION, VET_QUESTIONNAIRE_VERSION } from './questionnaires.ts';
-import { readPracticeOptions, defaultPracticeOptions, type BillingModel, type PracticeOptions, type EligibilityResult } from './practice-options.ts';
+import { readPracticeOptions, defaultPracticeOptions, type BillingModel, type PracticeOptions, type EligibilityResult, type MembershipCheck } from './practice-options.ts';
 
 export const languages = ['en', 'es', 'pt', 'ru', 'ht'] as const;
 export type Language = typeof languages[number];
@@ -177,7 +177,7 @@ export function createHandoff(p: Practice, d: Intake, now = new Date(), availabl
 export type StaffNote = { id: string; text: string; actorId: string; actor: string; createdAt: string };
 // Instant booking: the slot is held in VC Concierge at submission; the EHR write, when connected, is recorded here.
 export type BookingRecord = { mode: 'instant'; slotId: string; bookedAt: string; emr: { status: 'not-connected' | 'booked' | 'needs-staff'; appointmentId?: string; patientId?: string; matched?: boolean; vendor?: 'athena' | 'fhir'; reason?: string } };
-export type Handoff = ReturnType<typeof createHandoff> & { staffNotes?: StaffNote[]; workflowVersion?: number; booking?: BookingRecord; eligibility?: EligibilityResult; reviewRequestedAt?: string; reviewRequestedBy?: string };
+export type Handoff = ReturnType<typeof createHandoff> & { staffNotes?: StaffNote[]; workflowVersion?: number; booking?: BookingRecord; eligibility?: EligibilityResult; membershipCheck?: MembershipCheck; reviewRequestedAt?: string; reviewRequestedBy?: string };
 
 // A signature belongs to the details and language the patient just reviewed.
 export function changeIntake(previous: Intake, patch: Partial<Intake>): Intake {

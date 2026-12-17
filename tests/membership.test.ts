@@ -66,3 +66,19 @@ test('membership is dropped from requests that are not appointments', () => {
   const question = relevantIntake({ ...booking, membership: 'member', action: 'frontdesk', details: 'Office hours?' });
   assert.equal(question.membership, '');
 });
+
+test('staff membership check: demo answers by phone and only for patients who say they are members', async () => {
+  const { demoMembershipAdapter, membershipInputFrom, validPaymentDescription } = await import('../lib/practice-options.ts');
+  const record = { action: 'schedule', membership: 'member', name: 'Taylor Demo', dob: '1990-01-01', phone: '2125550142' };
+  assert.deepEqual(membershipInputFrom(record), { name: 'Taylor Demo', dob: '1990-01-01', phone: '2125550142' });
+  assert.equal(membershipInputFrom({ ...record, membership: 'joining' }), null);
+  assert.equal(membershipInputFrom({ ...record, action: 'refill' }), null);
+  const status = async (phone: string) => (await demoMembershipAdapter.check({ ...record, phone })).status;
+  assert.equal(await status('2125550142'), 'active');
+  assert.equal(await status('2125550140'), 'lapsed');
+  assert.equal(await status('2125550149'), 'past-due');
+  assert.equal(await status('2125550148'), 'not-found');
+  assert.match((await demoMembershipAdapter.check(record)).message, /Not from your billing system/);
+  assert.ok(validPaymentDescription('Membership fee'));
+  assert.ok(validPaymentDescription('Non-covered service'));
+});
