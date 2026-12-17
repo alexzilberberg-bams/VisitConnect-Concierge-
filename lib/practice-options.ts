@@ -70,7 +70,7 @@ export function parseAmountCents(value: unknown): number | null {
   return cents >= MIN_PAYMENT_CENTS && cents <= MAX_PAYMENT_CENTS ? cents : null;
 }
 // Descriptions go to the payment processor, so they must not carry clinical details.
-const paymentDescriptions = ['Copay', 'Visit balance', 'Self-pay visit', 'Deposit', 'Other balance'] as const;
+const paymentDescriptions = ['Copay', 'Visit balance', 'Self-pay visit', 'Membership fee', 'Membership renewal', 'Non-covered service', 'Deposit', 'Other balance'] as const;
 export type PaymentDescription = typeof paymentDescriptions[number];
 export const paymentDescriptionOptions = paymentDescriptions;
 export function validPaymentDescription(value: unknown): value is PaymentDescription {
@@ -136,6 +136,31 @@ export function eligibilityInputFrom(record: { coverage?: string; carrier?: stri
   const requested = record.slotId?.split('|')[1];
   const serviceDate = requested && Number.isFinite(Date.parse(requested)) ? requested.slice(0, 10) : now.toISOString().slice(0, 10);
   return { carrier: record.carrier, memberId: record.memberId.trim(), dob: record.dob, serviceDate };
+}
+
+// Membership status (VC Concierge) ---------------------------------------
+// Front desks at concierge practices check that a membership is current, not insurance coverage. A billing-system
+// adapter (for example, Hint Health) can implement MembershipAdapter; until then the demo adapter answers.
+export type MembershipCheckStatus = 'active' | 'past-due' | 'lapsed' | 'not-found';
+export type MembershipCheck = { status: MembershipCheckStatus; plan: string; source: 'demo' | 'billing-system'; message: string; checkedAt: string; checkedBy: string };
+export type MembershipInput = { name: string; dob: string; phone: string };
+export interface MembershipAdapter { id: string; live: boolean; check(input: MembershipInput): Promise<Omit<MembershipCheck, 'checkedAt' | 'checkedBy'>> }
+// Demo answers are predictable so a practice can see each outcome, by the last digit of the patient's phone:
+// 0 lapsed, 9 past due, 8 not found, anything else active.
+export const demoMembershipAdapter: MembershipAdapter = {
+  id: 'demo', live: false,
+  async check({ phone }) {
+    const last = phone.replace(/\D/g, '').slice(-1);
+    if (last === '0') return { status: 'lapsed', plan: 'Individual membership', source: 'demo', message: 'Demo result: membership ended. Ask the patient to renew before the visit. Not from your billing system.' };
+    if (last === '9') return { status: 'past-due', plan: 'Individual membership', source: 'demo', message: 'Demo result: membership payment is past due. Not from your billing system.' };
+    if (last === '8') return { status: 'not-found', plan: '', source: 'demo', message: 'Demo result: no membership found for this name and date of birth. Not from your billing system.' };
+    return { status: 'active', plan: 'Individual membership', source: 'demo', message: 'Demo result: membership is active. Not from your billing system.' };
+  },
+};
+// Only patients who say they are members are checked; people who want to join have no membership yet.
+export function membershipInputFrom(record: { action?: string; membership?: string; name?: string; dob?: string; phone?: string }): MembershipInput | null {
+  if (record.action !== 'schedule' || record.membership !== 'member' || !record.name || !record.dob || !record.phone) return null;
+  return { name: record.name, dob: record.dob, phone: record.phone };
 }
 
 // Review requests --------------------------------------------------------

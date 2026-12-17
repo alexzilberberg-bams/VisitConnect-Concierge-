@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 import type { Handoff, BookingRecord } from '../lib/demo';
 import { browserJson } from '../lib/browser-json';
-import { formatCents, paymentDescriptionOptions, type EligibilityResult, type PaymentRecord } from '../lib/practice-options';
+import { formatCents, paymentDescriptionOptions, type EligibilityResult, type MembershipCheck, type PaymentRecord } from '../lib/practice-options';
 
-type Summary = { options: { googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: string; stripe: boolean; athenaBooking?: boolean }; payments: PaymentRecord[]; passStatus: string | null; reviewAllowed: boolean; reviewRequestedAt: string | null; eligibility: EligibilityResult | null; booking: BookingRecord | null };
+type Summary = { options: { billingModel?: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: string; stripe: boolean; athenaBooking?: boolean }; payments: PaymentRecord[]; passStatus: string | null; reviewAllowed: boolean; reviewRequestedAt: string | null; eligibility: EligibilityResult | null; membershipCheck: MembershipCheck | null; booking: BookingRecord | null };
 const call = (operation: string, payload: Record<string, unknown>, timeoutMs?: number) => browserJson('/api/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation, ...payload }), cache: 'no-store' }, timeoutMs);
 const when = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }).format(new Date(value));
+const membershipLabel = { active: 'Active', 'past-due': 'Payment past due', lapsed: 'Membership ended', 'not-found': 'No membership found' } as const;
 const eligibilityLabel = { active: 'Active coverage', inactive: 'Not active', unknown: 'No answer from payer' } as const;
 const bookingLabel = { 'not-connected': 'Held in VC Concierge. The EHR is not connected, so add it to the EHR schedule.', booked: 'Booked in the EHR', 'needs-staff': 'Needs staff to book in the EHR' } as const;
 
@@ -30,8 +31,9 @@ export default function RequestOptions({ record, canManage }: { record: Handoff;
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { setError('Copy is blocked by this browser. Select the message and copy it manually.'); } };
   const booking = data?.booking;
   const eligibility = data?.eligibility;
+  const membershipCheck = data?.membershipCheck;
   return <section className="handoffSection practiceOptions">
-    <h3>Booking, coverage and payments</h3>
+    <h3>Booking, membership, coverage and payments</h3>
     {error && <p role="alert" className="error">{error}</p>}
     {!data ? <p className="hint">Loading…</p> : <>
       {booking && <dl className="summary"><div><dt>Booking</dt><dd>Booked by the patient {when(booking.bookedAt)} ET</dd></div><div><dt>EHR</dt><dd>{booking.emr.status === 'booked' && booking.emr.vendor === 'athena' ? 'Booked in athenahealth' : bookingLabel[booking.emr.status]}{booking.emr.appointmentId ? ` · appointment ${booking.emr.appointmentId}` : ''}{booking.emr.patientId ? ` · patient ${booking.emr.patientId} (${booking.emr.matched ? 'existing chart' : 'new chart created'})` : ''}{booking.emr.reason ? ` · ${booking.emr.reason}` : ''}</dd></div></dl>}
@@ -40,8 +42,16 @@ export default function RequestOptions({ record, canManage }: { record: Handoff;
         <p className="hint">athenahealth's sandbox can take about two minutes to answer. Keep this page open until it finishes. VC Concierge finds or creates the patient's chart, then books the time the patient chose.</p>
       </>}
 
+      {data.options.billingModel !== 'insurance' && <><h4>Membership</h4>
+        {record.membership === 'joining' ? <p className="hint">Wants to become a member. Contact them about membership options and the membership agreement before the visit.</p> : record.membership !== 'member' ? <p className="hint">The patient has not said whether they are a member yet.</p> : <>
+          {membershipCheck ? <dl className="summary"><div><dt>Status</dt><dd><span className={`badge membership-${membershipCheck.status}`}>{membershipLabel[membershipCheck.status]}</span></dd></div>{membershipCheck.plan && <div><dt>Plan</dt><dd>{membershipCheck.plan}</dd></div>}<div><dt>Checked</dt><dd>{when(membershipCheck.checkedAt)} ET · {membershipCheck.checkedBy}</dd></div></dl> : <p className="hint">Says they are a member. Not checked yet.</p>}
+          {membershipCheck && <p className="hint">{membershipCheck.message}</p>}
+          <button type="button" className="secondary" disabled={busy || !canManage} onClick={() => void act('membership-check', {})}>{membershipCheck ? 'Check again' : 'Check membership'}</button>
+        </>}
+      </>}
+
       <h4>Insurance eligibility</h4>
-      {record.coverage !== 'insurance' ? <p className="hint">Self-pay. No eligibility check needed.</p> : !data.options.eligibilityChecks ? <p className="hint">Eligibility checks are off for this practice. Turn them on in Practice setup.</p> : <>
+      {record.coverage !== 'insurance' ? <p className="hint">{record.coverage === 'self-pay' ? 'Self-pay.' : 'No insurance on this request.'} No eligibility check needed.</p> : !data.options.eligibilityChecks ? <p className="hint">Eligibility checks are off for this practice. Turn them on in Practice setup.</p> : <>
         {eligibility ? <dl className="summary"><div><dt>Result</dt><dd><span className={`badge eligibility-${eligibility.status}`}>{eligibilityLabel[eligibility.status]}</span></dd></div><div><dt>Plan</dt><dd>{eligibility.planName}</dd></div>{eligibility.copayCents !== null && <div><dt>Specialist copay</dt><dd>{formatCents(eligibility.copayCents)}</dd></div>}<div><dt>Checked</dt><dd>{when(eligibility.checkedAt)} ET · {eligibility.checkedBy}</dd></div></dl> : <p className="hint">Not checked yet.</p>}
         {eligibility && <p className="hint">{eligibility.message}</p>}
         <button type="button" className="secondary" disabled={busy || !canManage} onClick={() => void act('eligibility', {})}>{eligibility ? 'Check again' : 'Check eligibility'}</button>
