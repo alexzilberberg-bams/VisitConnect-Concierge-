@@ -1,0 +1,113 @@
+import { index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+export const googleOauthFlows = sqliteTable('google_oauth_flows', {
+  stateHash: text('state_hash').primaryKey(), tenantId: text('tenant_id').notNull(),
+  nonce: text('nonce').notNull(), verifier: text('verifier').notNull(), expiresAt: text('expires_at').notNull(),
+}, table => [index('google_oauth_flows_expiry').on(table.expiresAt)]);
+
+export const staffAccessPolicy = sqliteTable('staff_access_policy', {
+  tenantId: text('tenant_id').primaryKey(),
+  policyJson: text('policy_json').notNull(),
+  revision: text('revision').notNull(),
+});
+
+export const staffAccounts = sqliteTable('staff_accounts', {
+  id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(),
+  name: text('name').notNull(), email: text('email').notNull(), username: text('username').notNull(),
+  passwordHash: text('password_hash').notNull(), role: text('role').notNull(), status: text('status').notNull(),
+  version: text('version').notNull(),
+  // TOTP second factor. The seed is sealed (see lib/totp.ts); a pending seed exists only while enrolling.
+  mfaSecret: text('mfa_secret'), mfaEnabledAt: text('mfa_enabled_at'), mfaLastStep: text('mfa_last_step'),
+  mfaPendingSecret: text('mfa_pending_secret'), mfaPendingExpires: text('mfa_pending_expires'),
+}, table => [uniqueIndex('staff_accounts_email').on(table.tenantId, table.email), uniqueIndex('staff_accounts_username').on(table.tenantId, table.username)]);
+export const staffSessions = sqliteTable('staff_sessions', {
+  tokenHash: text('token_hash').primaryKey(), tenantId: text('tenant_id').notNull(), accountId: text('account_id').notNull(),
+  version: text('version').notNull(), expiresAt: text('expires_at').notNull(),
+  lastSeenAt: text('last_seen_at'),
+}, table => [index('staff_sessions_account').on(table.tenantId, table.accountId)]);
+export const staffLoginLimits = sqliteTable('staff_login_limits', {
+  key: text('key').primaryKey(), count: text('count').notNull(), expiresAt: text('expires_at').notNull(),
+});
+
+export const practiceResultsBaseline = sqliteTable('practice_results_baseline', {
+  tenantId: text('tenant_id').primaryKey(),
+  manualMinutes: text('manual_minutes').notNull(),
+  visitConnectMinutes: text('visitconnect_minutes').notNull(),
+  hourlyCost: text('hourly_cost').notNull(),
+  revision: text('revision').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  updatedBy: text('updated_by').notNull(),
+});
+
+export const tenantState = sqliteTable("tenant_state", {
+  tenantId: text("tenant_id").primaryKey(),
+  profileJson: text("profile_json").notNull(),
+  stepsJson: text("steps_json").notNull(),
+  publishedAt: text("published_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const intakeRequests = sqliteTable("intake_requests", {
+  id: text("id").primaryKey(),
+  tenantId: text("tenant_id").notNull(),
+  dataJson: text("data_json").notNull(),
+  status: text("status").notNull(),
+  priority: text("priority").notNull(),
+  assignee: text("assignee").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  index("intake_requests_tenant_created_idx").on(table.tenantId, table.createdAt),
+  index("intake_requests_status_idx").on(table.tenantId, table.status),
+]);
+
+export const auditEvents = sqliteTable("audit_events", {
+  id: text("id").primaryKey(),
+  tenantId: text("tenant_id").notNull(),
+  dataJson: text("data_json").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [index("audit_events_tenant_created_idx").on(table.tenantId, table.createdAt)]);
+
+export const checkinPasses = sqliteTable('checkin_passes', {
+  requestId: text('request_id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  appointmentAt: text('appointment_at').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  formsVersion: text('forms_version').notNull(),
+  status: text('status').notNull(),
+  version: text('version').notNull(),
+  arrivedAt: text('arrived_at'),
+});
+
+export const teamMembers = sqliteTable("team_members", {
+  id: text("id").primaryKey(),
+  tenantId: text("tenant_id").notNull(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  role: text("role").notNull(),
+  status: text("status").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [uniqueIndex("team_members_tenant_email_unique").on(table.tenantId, table.email)]);
+
+// One row per held slot: the primary key stops two patients from instantly booking the same time.
+export const bookedSlots = sqliteTable('booked_slots', {
+  slotKey: text('slot_key').primaryKey(), tenantId: text('tenant_id').notNull(),
+  requestId: text('request_id').notNull(), createdAt: text('created_at').notNull(),
+}, table => [index('booked_slots_request').on(table.tenantId, table.requestId)]);
+
+export const paymentRequests = sqliteTable('payment_requests', {
+  id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(), requestId: text('request_id').notNull(),
+  amountCents: text('amount_cents').notNull(), description: text('description').notNull(),
+  status: text('status').notNull(), provider: text('provider').notNull(), providerRef: text('provider_ref'),
+  version: text('version').notNull(), createdAt: text('created_at').notNull(), createdBy: text('created_by').notNull(),
+  paidAt: text('paid_at'),
+}, table => [index('payment_requests_request').on(table.tenantId, table.requestId), index('payment_requests_created').on(table.tenantId, table.createdAt)]);
+
+// Who opened which patient record or document. Kept apart from audit_events (changes) so routine reads
+// cannot push change history out of the staff audit view. Rows are never updated or purged by the app.
+export const phiAccessLog = sqliteTable('phi_access_log', {
+  id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(),
+  actorId: text('actor_id').notNull(), actor: text('actor').notNull(), role: text('role').notNull(),
+  action: text('action').notNull(), detail: text('detail').notNull(), createdAt: text('created_at').notNull(),
+}, table => [index('phi_access_log_tenant_created').on(table.tenantId, table.createdAt)]);

@@ -1,0 +1,76 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1788130787470,
+      "tag": "0000_flashy_black_widow",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1788178214451,
+      "tag": "0001_shallow_nitro",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789652425086,
+      "tag": "0002_lonely_quasar",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1789652544558,
+      "tag": "0003_daily_stark_industries",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1789670453844,
+      "tag": "0004_perfect_pixie",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1790867823260,
+      "tag": "0005_clammy_chronomancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1791412343179,
+      "tag": "0006_daffy_black_crow",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795046917428,
+      "tag": "0007_brave_captain_midlands",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795451629085,
+      "tag": "0008_hipaa_mfa_idle",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795452017659,
+      "tag": "0009_phi_access_log",
+      "breakpoints": true
+    }
+  ]
+}

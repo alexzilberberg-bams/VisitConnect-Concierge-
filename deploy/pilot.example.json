@@ -1,0 +1,29 @@
+{
+  "practiceId": "example-cardiology",
+  "name": "Example Cardiology Group",
+  "publicOrigin": "https://book.example-cardiology.com",
+  "template": "cardiology",
+  "specialtyQuestions": false,
+  "emrVendor": "Athena",
+  "frontDeskPhone": "(555) 010-0100",
+  "doctors": [
+    {
+      "name": "Dr. First Provider",
+      "emrId": "REPLACE-WITH-EMR-PROVIDER-ID",
+      "acceptsNewPatients": true
+    }
+  ],
+  "serviceEmrIds": {
+    "consult": "REPLACE-WITH-EMR-APPOINTMENT-TYPE-ID",
+    "followup": "REPLACE-WITH-EMR-APPOINTMENT-TYPE-ID"
+  },
+  "carriers": [
+    "REPLACE with each accepted plan"
+  ],
+  "selfPay": true,
+  "firstSupervisor": {
+    "name": "Office Manager Name",
+    "email": "manager@example-cardiology.com",
+    "username": "office.manager"
+  }
+}
