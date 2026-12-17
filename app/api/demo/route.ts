@@ -1,6 +1,6 @@
 import { authorizeStaff as staff } from '../../../lib/server/staff-access';
 import { DEPLOYMENT, getDatabase, practiceOrFallback, PRACTICE_NOT_SEEDED, resolveCurrentUser, TENANT_ID, type D1DatabaseLike } from '../../../lib/server/platform';
-import { publishPractice, validateIntake, createHandoff, emptyIntake, relevantIntake, onboardingErrors, onboardingFields, type Practice, type Intake } from '../../../lib/demo';
+import { publishPractice, validateIntake, createHandoff, emptyIntake, relevantIntake, onboardingErrors, onboardingFields, coverageStatusOf, membershipStatusOf, type Practice, type Intake } from '../../../lib/demo';
 import { newToken, tokenHash } from '../../../lib/passwords';
 import { getEligibleDoctors } from '../../../lib/scheduling';
 import { readBrowserJson, RequestBoundaryError } from '../../../lib/request-boundary';
@@ -187,7 +187,7 @@ export async function POST(request: Request) {
       if (errors.length) return json({ errors }, 422);
       const now = new Date().toISOString();
       const done = relevantIntake({ ...saved, ...patch, action: 'schedule' } as Intake);
-      const completed = { ...saved, ...Object.fromEntries([...onboardingFields, 'carrier', 'memberId', 'referral', 'formsVersion'].map(k => [k, done[k as keyof Intake]])), onboarding: 'complete', onboardingCompletedAt: now, signatureAt: now, coverageStatus: done.coverage === 'insurance' ? 'staff-review-required' : 'self-pay' };
+      const completed = { ...saved, ...Object.fromEntries([...onboardingFields, 'carrier', 'memberId', 'referral', 'formsVersion'].map(k => [k, done[k as keyof Intake]])), onboarding: 'complete', onboardingCompletedAt: now, signatureAt: now, coverageStatus: coverageStatusOf(done), membershipStatus: membershipStatusOf(done) };
       // The link keeps working afterwards, but only to show that onboarding is complete.
       const results = await db.batch([
         db.prepare("UPDATE intake_requests SET data_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND json_extract(data_json, '$.onboarding') = 'pending' AND json_extract(data_json, '$.onboardingTokenHash') = ?").bind(JSON.stringify(completed), now, saved.id, TENANT_ID, saved.onboardingTokenHash),

@@ -6,7 +6,7 @@ import { defaultPracticeOptions, readPracticeOptions } from '../lib/practice-opt
 import { t } from '../lib/i18n.ts';
 import { relationships, languages } from '../lib/demo.ts';
 
-const familyOn: Practice = { ...initialPractice, options: { ...defaultPracticeOptions, familyBooking: true } };
+const familyOn: Practice = { ...initialPractice, options: { ...defaultPracticeOptions, billingModel: 'insurance', familyBooking: true } };
 const child = () => ({ ...emptyIntake(), bookingFor: 'other' as const, contactName: 'Maria Lopez', contactRelationship: 'parent' as const, name: 'Sofia Lopez', dob: '2018-05-02', phone: '2125550142', email: 'maria@example.com', address: '123 Fictional Street', specialtyId: 'spec-primary-care', serviceId: 'svc-sick', doctorId: 'prov-101', slotId: demoSlots('prov-101')[0].id, coverage: 'insurance' as const, carrier: 'Aetna', memberId: 'DEMO-123', consent: true, signature: 'Maria Lopez', formsVersion: initialPractice.formsVersion, revision: initialPractice.revision, idempotencyKey: 'demo-family-booking-0001', questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(k => [k, 'None reported']))) });
 
 test('family booking is off by default and saved with the practice options', () => {

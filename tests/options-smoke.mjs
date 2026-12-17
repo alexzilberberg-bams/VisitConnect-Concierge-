@@ -24,7 +24,7 @@ await demo('publish', { practice: { ...practice, options: { googleReviewUrl: 'ht
 const { practice: p } = await demo('publish', { practice: { ...practice, options: { googleReviewUrl: 'https://g.page/r/fictional-review', paymentsEnabled: true, eligibilityChecks: true, bookingMode: 'instant' } } });
 assert.equal(p.options.bookingMode, 'instant');
 
-const intake = (name, slotId, memberId = 'DEMO-124') => ({ ...emptyIntake(), questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(k => [k, 'None reported']))), name, dob: '1979-02-03', phone: '555-555-0142', email: 'options@example.com', address: '45 Fictional Avenue', specialtyId: specialty.id, serviceId: service.id, doctorId: doctor.id, slotId, coverage: 'insurance', carrier: p.carriers[0], memberId, referral: 'Fictional referral', consent: true, signature: name, formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: crypto.randomUUID() });
+const intake = (name, slotId, memberId = 'DEMO-124') => ({ ...emptyIntake(), membership: 'member', questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(k => [k, 'None reported']))), name, dob: '1979-02-03', phone: '555-555-0142', email: 'options@example.com', address: '45 Fictional Avenue', specialtyId: specialty.id, serviceId: service.id, doctorId: doctor.id, slotId, coverage: 'insurance', carrier: p.carriers[0], memberId, referral: 'Fictional referral', consent: true, signature: name, formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: crypto.randomUUID() });
 const before = await demo('availability', { intake: intake('Avery Example', '') });
 assert.equal(before.source, 'demo');
 const slotId = before.slots[0].id;

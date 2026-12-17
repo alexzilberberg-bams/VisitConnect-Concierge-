@@ -9,7 +9,7 @@ import { getEligibleDoctors } from '../lib/scheduling.ts';
 
 const general = Object.fromEntries(questionnaireKeys.map(key => [key, 'None reported']));
 const cardioAnswers = Object.fromEntries(specialtyTemplates.cardiology.questions.map(q => [q.key, 'None']));
-const withTemplate = (template: 'cardiology'): Practice => ({ ...initialPractice, options: { ...defaultPracticeOptions, specialtyTemplate: template } });
+const withTemplate = (template: 'cardiology'): Practice => ({ ...initialPractice, options: { ...defaultPracticeOptions, billingModel: 'insurance', specialtyTemplate: template } });
 const intake = (questionnaire: string) => ({ ...emptyIntake(), name: 'Taylor Demo', dob: '1990-01-01', phone: '2125550142', email: 'taylor@example.com', address: '123 Fictional Street', specialtyId: 'spec-cardio', serviceId: 'svc-cardio-consult', doctorId: 'prov-204', slotId: demoSlots('prov-204')[0].id, coverage: 'insurance' as const, carrier: 'Aetna', memberId: 'DEMO-123', referral: 'Dr. Referring', consent: true, signature: 'Taylor Demo', formsVersion: initialPractice.formsVersion, revision: initialPractice.revision, idempotencyKey: 'demo-specialty-template-0001', questionnaire });
 
 test('starter setup is off by default and only accepts known templates', () => {

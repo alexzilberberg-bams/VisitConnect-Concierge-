@@ -84,7 +84,8 @@ export async function createFormsPdf(record: Handoff, fontBytes: Uint8Array): Pr
   if (record.appointment) field('Requested service and provider', record.appointment);
   if (record.slotId?.includes('|')) field('Requested time (America/New_York)', new Intl.DateTimeFormat('en-US', { dateStyle:'full', timeStyle:'short', timeZone:'America/New_York' }).format(new Date(record.slotId.split('|')[1])));
   if (record.action === 'schedule') {
-    field('Coverage', record.onboarding === 'pending' ? 'Not provided yet (onboarding pending)' : record.coverage === 'insurance' ? `${record.carrier} / Member ID: ${record.memberId}` : 'Self-pay');
+    if (record.membership) field('Membership', record.membership === 'member' ? 'Patient says they are a member (staff to confirm)' : 'Would like to become a member');
+    field('Coverage', record.onboarding === 'pending' ? 'Not provided yet (onboarding pending)' : record.coverage === 'insurance' ? `${record.carrier} / Member ID: ${record.memberId}` : record.coverage === 'self-pay' ? 'Self-pay' : 'Membership only (no insurance)');
     if (record.referral) field('Referral', record.referral);
   }
   if (record.medication) field('Medication requested', record.medication);
