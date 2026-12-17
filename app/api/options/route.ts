@@ -5,7 +5,7 @@ import { liveScheduling } from '../../../lib/server/scheduling-source';
 import { bookRecordInAthena } from '../../../lib/staff-athena-booking';
 import { readBrowserJson, RequestBoundaryError } from '../../../lib/request-boundary';
 import type { Practice } from '../../../lib/demo';
-import { defaultPracticeOptions, demoEligibilityAdapter, eligibilityInputFrom, parseAmountCents, reviewMessage, reviewRequestAllowed, stripeCheckoutForm, validPaymentDescription, type EligibilityResult, type PaymentRecord } from '../../../lib/practice-options';
+import { defaultPracticeOptions, demoEligibilityAdapter, demoMembershipAdapter, membershipInputFrom, type MembershipCheck, eligibilityInputFrom, parseAmountCents, reviewMessage, reviewRequestAllowed, stripeCheckoutForm, validPaymentDescription, type EligibilityResult, type PaymentRecord } from '../../../lib/practice-options';
 
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     const record = await requestRecord(db, b.requestId);
     if (!record) return json({ error: 'Request not found.' }, 404);
     const status = await passStatus(db, record.id);
-    if (viewOnly) return json({ options: { ...options, stripe: Boolean(stripeKey()), eligibilityAdapter: demoEligibilityAdapter.id }, payments: await paymentsFor(db, record.id), passStatus: status, reviewAllowed: reviewRequestAllowed(record, status, options.googleReviewUrl), reviewRequestedAt: record.reviewRequestedAt ?? null, eligibility: record.eligibility ?? null, booking: record.booking ?? null });
+    if (viewOnly) return json({ options: { ...options, stripe: Boolean(stripeKey()), eligibilityAdapter: demoEligibilityAdapter.id }, payments: await paymentsFor(db, record.id), passStatus: status, reviewAllowed: reviewRequestAllowed(record, status, options.googleReviewUrl), reviewRequestedAt: record.reviewRequestedAt ?? null, eligibility: record.eligibility ?? null, membershipCheck: record.membershipCheck ?? null, booking: record.booking ?? null });
 
     if (b.operation === 'athena-book') {
       const emr = record.booking?.emr;
@@ -132,6 +132,18 @@ export async function POST(request: Request) {
         audit(db, user, 'Payment requested', `${record.id} · ${id} · ${b.description}`, now),
       ]);
       return json({ payments: await paymentsFor(db, record.id) });
+    }
+    if (b.operation === 'membership-check') {
+      if (options.billingModel === 'insurance') return json({ error: 'This practice does not use memberships. Change Billing in Practice setup first.' }, 409);
+      const input = membershipInputFrom(record);
+      if (!input) return json({ error: record.membership === 'joining' ? 'This patient wants to join, so there is no membership to check yet.' : 'This request has no membership to check.' }, 409);
+      const answer = await demoMembershipAdapter.check(input);
+      const membershipCheck: MembershipCheck = { ...answer, checkedAt: now, checkedBy: user.name };
+      await db.batch([
+        db.prepare("UPDATE intake_requests SET data_json = json_set(data_json, '$.membershipCheck', json(?)), updated_at = ? WHERE tenant_id = ? AND id = ?").bind(JSON.stringify(membershipCheck), now, TENANT_ID, record.id),
+        audit(db, user, 'Membership checked', `${record.id} · ${membershipCheck.status} · ${membershipCheck.source === 'demo' ? 'demo result, not from billing system' : 'billing system'}`, now),
+      ]);
+      return json({ membershipCheck });
     }
     if (b.operation === 'eligibility') {
       if (!options.eligibilityChecks) return json({ error: 'Turn on eligibility checks in Practice setup first.' }, 409);

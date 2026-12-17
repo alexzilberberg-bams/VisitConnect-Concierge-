@@ -104,6 +104,13 @@ export async function createFormsPdf(record: Handoff, fontBytes: Uint8Array): Pr
       for (const q of template.questions) field(questionnaireText(q.text, record.language), questionnaire.specialty.answers[q.key]);
     }
   }
+  if (record.membershipAgreement) {
+    section('Membership agreement accepted');
+    paragraph(record.membershipAgreement.text);
+    y -= 10;
+    field('Accepted by (typed electronic signature)', record.membershipAgreement.acceptedBy);
+    field('Accepted at (UTC)', record.membershipAgreement.acceptedAt);
+  }
   section('Consent and signature record');
   if (record.onboarding === 'pending') paragraph('Onboarding not finished: the patient booked first and has not yet added coverage, questionnaires or a signature.');
   if (questionnaire) paragraph(questionnaireText(questionnaireCopy.attestation, record.language));

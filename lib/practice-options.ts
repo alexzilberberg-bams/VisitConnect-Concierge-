@@ -12,11 +12,12 @@ export type PracticeType = 'medical' | 'veterinary';
 // How the practice is paid. 'hybrid' (the VC Concierge default): patients pay a membership fee and visits may also be
 // billed to insurance. 'membership': membership only, no insurance at booking. 'insurance': a conventional practice.
 export type BillingModel = 'insurance' | 'hybrid' | 'membership';
+export const MAX_AGREEMENT_CHARS = 12000;
 export const billingModels: readonly BillingModel[] = ['hybrid', 'membership', 'insurance'];
-export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean };
+export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean };
 // athenaScheduling: read each doctor's open times from athenahealth (sandbox for now). athenaBooking: also book
 // them back into athenahealth and match or create the patient's chart. Both are off by default.
-export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
+export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
 
 const reviewHosts = ['g.page', 'www.google.com', 'google.com', 'search.google.com', 'maps.google.com', 'maps.app.goo.gl', 'g.co'];
 // Only Google review destinations are accepted, so a published practice cannot send patients to an arbitrary site.
@@ -47,11 +48,14 @@ export function readPracticeOptions(input: unknown, previous: Partial<PracticeOp
   if (practiceType !== 'medical' && practiceType !== 'veterinary') throw new Error('Choose medical or veterinary practice type.');
   const billingModel = p.billingModel === undefined ? base.billingModel : p.billingModel;
   if (!billingModels.includes(billingModel)) throw new Error('Choose hybrid, membership only or insurance billing.');
+  // The practice's own agreement text, reviewed by its attorney. People who want to join accept it before signing.
+  const membershipAgreement = p.membershipAgreement === undefined ? base.membershipAgreement : p.membershipAgreement;
+  if (typeof membershipAgreement !== 'string' || membershipAgreement.length > MAX_AGREEMENT_CHARS) throw new Error(`Keep the membership agreement under ${MAX_AGREEMENT_CHARS.toLocaleString('en-US')} characters.`);
   const athenaDepartmentId = p.athenaDepartmentId === undefined ? base.athenaDepartmentId : p.athenaDepartmentId;
   if (typeof athenaDepartmentId !== 'string' || !/^\d{0,10}$/.test(athenaDepartmentId.trim())) throw new Error('The athenahealth department ID is a number, such as 1.');
   const athenaScheduling = bool('athenaScheduling');
   if (athenaScheduling && !athenaDepartmentId.trim()) throw new Error('Enter the athenahealth department ID to turn on athenahealth scheduling.');
-  return { practiceType, billingModel, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking') };
+  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking') };
 }
 
 // Payments ---------------------------------------------------------------
@@ -70,7 +74,7 @@ export function parseAmountCents(value: unknown): number | null {
   return cents >= MIN_PAYMENT_CENTS && cents <= MAX_PAYMENT_CENTS ? cents : null;
 }
 // Descriptions go to the payment processor, so they must not carry clinical details.
-const paymentDescriptions = ['Copay', 'Visit balance', 'Self-pay visit', 'Deposit', 'Other balance'] as const;
+const paymentDescriptions = ['Copay', 'Visit balance', 'Self-pay visit', 'Membership fee', 'Membership renewal', 'Non-covered service', 'Deposit', 'Other balance'] as const;
 export type PaymentDescription = typeof paymentDescriptions[number];
 export const paymentDescriptionOptions = paymentDescriptions;
 export function validPaymentDescription(value: unknown): value is PaymentDescription {
@@ -136,6 +140,31 @@ export function eligibilityInputFrom(record: { coverage?: string; carrier?: stri
   const requested = record.slotId?.split('|')[1];
   const serviceDate = requested && Number.isFinite(Date.parse(requested)) ? requested.slice(0, 10) : now.toISOString().slice(0, 10);
   return { carrier: record.carrier, memberId: record.memberId.trim(), dob: record.dob, serviceDate };
+}
+
+// Membership status (VC Concierge) ---------------------------------------
+// Front desks at concierge practices check that a membership is current, not insurance coverage. A billing-system
+// adapter (for example, Hint Health) can implement MembershipAdapter; until then the demo adapter answers.
+export type MembershipCheckStatus = 'active' | 'past-due' | 'lapsed' | 'not-found';
+export type MembershipCheck = { status: MembershipCheckStatus; plan: string; source: 'demo' | 'billing-system'; message: string; checkedAt: string; checkedBy: string };
+export type MembershipInput = { name: string; dob: string; phone: string };
+export interface MembershipAdapter { id: string; live: boolean; check(input: MembershipInput): Promise<Omit<MembershipCheck, 'checkedAt' | 'checkedBy'>> }
+// Demo answers are predictable so a practice can see each outcome, by the last digit of the patient's phone:
+// 0 lapsed, 9 past due, 8 not found, anything else active.
+export const demoMembershipAdapter: MembershipAdapter = {
+  id: 'demo', live: false,
+  async check({ phone }) {
+    const last = phone.replace(/\D/g, '').slice(-1);
+    if (last === '0') return { status: 'lapsed', plan: 'Individual membership', source: 'demo', message: 'Demo result: membership ended. Ask the patient to renew before the visit. Not from your billing system.' };
+    if (last === '9') return { status: 'past-due', plan: 'Individual membership', source: 'demo', message: 'Demo result: membership payment is past due. Not from your billing system.' };
+    if (last === '8') return { status: 'not-found', plan: '', source: 'demo', message: 'Demo result: no membership found for this name and date of birth. Not from your billing system.' };
+    return { status: 'active', plan: 'Individual membership', source: 'demo', message: 'Demo result: membership is active. Not from your billing system.' };
+  },
+};
+// Only patients who say they are members are checked; people who want to join have no membership yet.
+export function membershipInputFrom(record: { action?: string; membership?: string; name?: string; dob?: string; phone?: string }): MembershipInput | null {
+  if (record.action !== 'schedule' || record.membership !== 'member' || !record.name || !record.dob || !record.phone) return null;
+  return { name: record.name, dob: record.dob, phone: record.phone };
 }
 
 // Review requests --------------------------------------------------------

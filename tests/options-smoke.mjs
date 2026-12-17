@@ -51,6 +51,10 @@ assert.equal(summary.options.stripe, false);
 const { eligibility } = await options('eligibility', { requestId });
 assert.equal(eligibility.status, 'active'); assert.equal(eligibility.source, 'demo');
 
+await options('membership-check', { requestId }, 403, '');
+const { membershipCheck } = await options('membership-check', { requestId });
+assert.ok(['active', 'past-due', 'lapsed', 'not-found'].includes(membershipCheck.status)); assert.equal(membershipCheck.source, 'demo');
+assert.deepEqual((await options('summary', { requestId })).membershipCheck.status, membershipCheck.status);
 await options('payment-request', { requestId, amount: '0.50', description: 'Copay', paymentId: crypto.randomUUID() }, 422);
 await options('payment-request', { requestId, amount: '40', description: 'Copay for arrhythmia', paymentId: crypto.randomUUID() }, 422);
 const paymentId = crypto.randomUUID();
@@ -90,4 +94,4 @@ assert.ok([400, 503].includes(hook.status));
 // Restore request mode so later checks see the default practice behavior.
 const { practice: current } = await (await fetch(`${origin}/api/demo`)).json();
 await demo('publish', { practice: { ...current, options: { ...current.options, bookingMode: 'request' } } });
-console.log('Options smoke passed: instant booking, eligibility, payments, pass payments and review requests.');
+console.log('Options smoke passed: instant booking, eligibility, membership check, payments, pass payments and review requests.');

@@ -64,3 +64,14 @@ test('starter scheduling for a new practice hides services until they are mapped
   assert.deepEqual(getEligibleDoctors(config, 'new', config.specialties[0].id, consult.id).map(d => d.name), ['Dr. Test One']);
   assert.throws(() => starterScheduling('cardiology', []), /at least one doctor/);
 });
+
+test('the concierge template covers membership primary care', () => {
+  const template = specialtyTemplates.concierge;
+  assert.equal(specialtyTemplateIds[0], 'concierge');
+  for (const key of ['meet', 'annual', 'same-day', 'telehealth', 'house-call']) assert.ok(template.services.some(s => s.key === key), key);
+  assert.ok(template.services.every(s => !s.referralSuggested));
+  assert.ok(template.practiceProvides.some(item => /membership agreement/i.test(item)));
+  const scheduling = starterScheduling('concierge', [{ name: 'Dr. Fictional Concierge', emrId: '1934' }], { annual: '2' });
+  assert.equal(scheduling.specialties[0].services.length, template.services.length);
+  assert.deepEqual(scheduling.specialties[0].services.filter(s => s.visible).map(s => s.name), ['Annual comprehensive physical']);
+});

@@ -7,7 +7,7 @@
 
 import type { SchedulingConfig } from './scheduling.ts';
 
-export const specialtyTemplateIds = ['primary-care', 'cardiology', 'dermatology', 'gastroenterology', 'dental', 'veterinary'] as const;
+export const specialtyTemplateIds = ['concierge', 'primary-care', 'cardiology', 'dermatology', 'gastroenterology', 'dental', 'veterinary'] as const;
 export type SpecialtyTemplateId = typeof specialtyTemplateIds[number];
 type Text5 = readonly [string, string, string, string, string]; // en, es, pt, ru, ht
 
@@ -39,6 +39,37 @@ const commonProvides = [
 ];
 
 export const specialtyTemplates: Record<SpecialtyTemplateId, SpecialtyTemplate> = {
+  // Concierge and membership primary care (VC Concierge). Visits run longer than in a conventional practice, and
+  // members expect same-day sick visits, telehealth and sometimes house calls. Membership and hybrid billing are set
+  // with the Billing practice setting; the template covers services, questions and setup.
+  concierge: {
+    id: 'concierge', label: 'Concierge medicine (membership primary care)', specialtyName: 'Concierge Medicine', setupHours: '3 to 4 hours',
+    sectionTitle: ['Your care preferences', 'Sus preferencias de atención', 'Suas preferências de atendimento', 'Ваши предпочтения по обслуживанию', 'Preferans swen ou'],
+    services: [
+      { key: 'meet', name: 'Meet the doctor (prospective members)', referralSuggested: false, match: ['meet', 'introduct', 'discovery', 'consult'] },
+      { key: 'annual', name: 'Annual comprehensive physical', referralSuggested: false, match: ['annual', 'physical', 'executive', 'wellness', 'comprehensive'] },
+      { key: 'same-day', name: 'Same-day sick visit', referralSuggested: false, match: ['same day', 'same-day', 'sick', 'acute', 'urgent'] },
+      { key: 'telehealth', name: 'Telehealth visit (video or phone)', referralSuggested: false, match: ['telehealth', 'video', 'virtual', 'phone'] },
+      { key: 'house-call', name: 'House call', referralSuggested: false, match: ['house', 'home visit', 'home'] },
+      { key: 'followup', name: 'Follow-up visit', referralSuggested: false, match: ['follow'] },
+      { key: 'labs', name: 'Lab draw', referralSuggested: false, match: ['lab', 'blood'] },
+    ],
+    questions: [
+      { key: 'goals', text: ['What would you most like help with this year (for example, prevention, a long-term condition, fitness, sleep)?', '¿Con qué le gustaría más recibir ayuda este año (por ejemplo, prevención, una condición crónica, actividad física, sueño)?', 'Com o que você mais gostaria de ajuda este ano (por exemplo, prevenção, uma condição crônica, atividade física, sono)?', 'С чем вам больше всего нужна помощь в этом году (например, профилактика, хроническое заболевание, физическая форма, сон)?', 'Ak kisa ou ta plis renmen jwenn èd ane sa a (pa egzanp, prevansyon, yon kondisyon ki dire lontan, fòm fizik, dòmi)?'] },
+      { key: 'contactPreference', text: ['How do you prefer the doctor to reach you (text, phone call, email, video), and at what times?', '¿Cómo prefiere que el médico se comunique con usted (mensaje de texto, llamada, correo, video) y en qué horario?', 'Como você prefere que o médico entre em contato (mensagem, ligação, e-mail, vídeo) e em quais horários?', 'Как вам удобнее, чтобы врач связывался с вами (сообщение, звонок, электронная почта, видео), и в какое время?', 'Kijan ou prefere doktè a kontakte ou (tèks, apèl, imel, videyo), epi a ki lè?'] },
+      { key: 'otherCare', text: ['List specialists you see and any recent hospital or urgent care visits.', 'Indique los especialistas que visita y cualquier visita reciente al hospital o a urgencias.', 'Liste os especialistas que você consulta e qualquer ida recente ao hospital ou pronto atendimento.', 'Перечислите специалистов, у которых вы наблюдаетесь, и недавние обращения в больницу или неотложную помощь.', 'Site espesyalis ou wè yo ak nenpòt vizit lopital oswa ijans ou fèk fè.'] },
+      { key: 'travel', text: ['Do you travel often or live part of the year elsewhere? Tell us where, so we can plan telehealth or local care.', '¿Viaja con frecuencia o vive parte del año en otro lugar? Indíquenos dónde, para planificar telemedicina o atención local.', 'Você viaja com frequência ou mora parte do ano em outro lugar? Diga onde, para planejarmos telemedicina ou atendimento local.', 'Часто ли вы путешествуете или живёте часть года в другом месте? Укажите где, чтобы мы спланировали телемедицину или местную помощь.', 'Èske ou vwayaje souvan oswa ou viv yon pati nan ane a yon lòt kote? Di nou ki kote, pou nou ka planifye telesante oswa swen lokal.'] },
+    ],
+    practiceProvides: [
+      'Doctor list with each doctor’s EMR provider ID and whether their membership panel is open',
+      'EMR appointment-type ID for each service members should book, and typical visit length',
+      'Membership tiers and fees (individual, couple, family), and whether visits are also billed to insurance',
+      'Membership agreement wording, reviewed by the practice’s attorney',
+      'Accepted insurance plans for hybrid billing, and whether self-pay visits are offered',
+      'After-hours protocol: how members reach the doctor, and when to call 911',
+      'Telehealth link the practice uses (for example, its EHR video visits) and house-call area',
+    ],
+  },
   'primary-care': {
     id: 'primary-care', label: 'Primary care', specialtyName: 'Primary Care', setupHours: '2 to 3 hours',
     sectionTitle: ['Primary care questions', 'Preguntas de atención primaria', 'Perguntas de atenção primária', 'Вопросы для терапевта', 'Kesyon swen primè'],
