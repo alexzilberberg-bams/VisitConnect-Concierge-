@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import type { Handoff, BookingRecord } from '../lib/demo';
 import { browserJson } from '../lib/browser-json';
+import { EnrollForm, MembershipRow, membershipsApi } from './memberships';
+import type { MembershipPlan, MembershipRecord } from '../lib/membership-billing';
 import { formatCents, paymentDescriptionOptions, type EligibilityResult, type MembershipCheck, type PaymentRecord } from '../lib/practice-options';
 
 type Summary = { options: { billingModel?: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: string; stripe: boolean; athenaBooking?: boolean }; payments: PaymentRecord[]; passStatus: string | null; reviewAllowed: boolean; reviewRequestedAt: string | null; eligibility: EligibilityResult | null; membershipCheck: MembershipCheck | null; booking: BookingRecord | null };
@@ -43,7 +45,8 @@ export default function RequestOptions({ record, canManage }: { record: Handoff;
       </>}
 
       {data.options.billingModel !== 'insurance' && <><h4>Membership</h4>
-        {record.membership === 'joining' ? <p className="hint">Wants to become a member. Contact them about membership options and the membership agreement before the visit.</p> : record.membership !== 'member' ? <p className="hint">The patient has not said whether they are a member yet.</p> : <>
+        <RequestMemberships requestId={record.id} joining={record.membership === 'joining'} canManage={canManage}/>
+        {record.membership === 'joining' ? <p className="hint">Wants to become a member. Contact them about membership options and the membership agreement, then start their membership above.</p> : record.membership !== 'member' ? <p className="hint">The patient has not said whether they are a member yet.</p> : <>
           {membershipCheck ? <dl className="summary"><div><dt>Status</dt><dd><span className={`badge membership-${membershipCheck.status}`}>{membershipLabel[membershipCheck.status]}</span></dd></div>{membershipCheck.plan && <div><dt>Plan</dt><dd>{membershipCheck.plan}</dd></div>}<div><dt>Checked</dt><dd>{when(membershipCheck.checkedAt)} ET · {membershipCheck.checkedBy}</dd></div></dl> : <p className="hint">Says they are a member. Not checked yet.</p>}
           {membershipCheck && <p className="hint">{membershipCheck.message}</p>}
           <button type="button" className="secondary" disabled={busy || !canManage} onClick={() => void act('membership-check', {})}>{membershipCheck ? 'Check again' : 'Check membership'}</button>
@@ -76,4 +79,19 @@ export default function RequestOptions({ record, canManage }: { record: Handoff;
       </>}
     </>}
   </section>;
+}
+
+// Memberships started from this request, and the form to start one for people who want to join.
+function RequestMemberships({ requestId, joining, canManage }: { requestId: string; joining: boolean; canManage: boolean }) {
+  const [data, setData] = useState<{ memberships: MembershipRecord[]; plans: MembershipPlan[] } | null>(null);
+  const [error, setError] = useState('');
+  const refresh = async (message?: string) => { setError(message ?? ''); try { setData(await membershipsApi('for-request', { requestId })); } catch (e) { setError((e as Error).message); } };
+  useEffect(() => { setData(null); void refresh(); }, [requestId]);
+  if (!data) return error ? <p role="alert" className="error">{error}</p> : null;
+  const open = data.memberships.some(m => ['pending', 'active', 'past-due'].includes(m.status));
+  return <>
+    {error && <p role="alert" className="error">{error}</p>}
+    {data.memberships.length > 0 && <ul className="membershipList">{data.memberships.map(m => <MembershipRow key={m.id} m={m} charges={[]} canManage={canManage} onChanged={message => void refresh(message)}/>)}</ul>}
+    {joining && !open && canManage && <EnrollForm plans={data.plans} requestId={requestId} onDone={message => void refresh(message)}/>}
+  </>;
 }

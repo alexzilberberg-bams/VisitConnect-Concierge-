@@ -78,6 +78,13 @@
       "when": 1797478427626,
       "tag": "0010_visit_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797478955266,
+      "tag": "0011_membership_billing",
+      "breakpoints": true
     }
   ]
 }

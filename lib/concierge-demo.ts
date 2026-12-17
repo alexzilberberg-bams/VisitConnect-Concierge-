@@ -1,5 +1,6 @@
 import type { Practice } from './demo.ts';
 import { defaultPracticeOptions } from './practice-options.ts';
+import { sampleMembershipPlans } from './membership-billing.ts';
 
 // Fictional concierge practice for the local and hosted VC Concierge demos. Every name, address and phone number is
 // made up. Provider and appointment-type EMR IDs are athenahealth Preview sandbox IDs, so turning on athenahealth
@@ -40,6 +41,6 @@ export const conciergeDemoPractice: Practice = {
     specialties: [{ id: 'hl-demo-concierge', emrId: '1', name: 'Concierge Medicine', visible: true, services }],
     doctors: doctors.map((d, i) => ({ id: doctorIds[i], emrId: d.emrId, name: d.name, specialtyIds: ['hl-demo-concierge'], serviceIds: services.map(s => s.id), visible: true, practiceNewPatients: true, emrNewPatientEligibility: 'allowed' as const })),
   },
-  options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89', telehealthUrl: 'https://video.example.com/harborlight-demo' },
+  options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89', telehealthUrl: 'https://video.example.com/harborlight-demo', membershipPlans: sampleMembershipPlans },
 };
 export const practiceIdentity = { address: '200 Harborlight Way, Suite 300 · Boca Raton, FL 33432 (fictional)' };

@@ -1,5 +1,7 @@
 import { getDatabase, getRuntimeBindings, TENANT_ID } from '../../../../lib/server/platform';
 import { verifyStripeSignature } from '../../../../lib/practice-options';
+import { membershipEventUpdate } from '../../../../lib/membership-billing';
+import { applyMembershipEvent } from '../../../../lib/server/memberships';
 
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -12,6 +14,13 @@ export async function POST(request: Request) {
   if (payload.length > 200_000 || !await verifyStripeSignature(payload, request.headers.get('stripe-signature'), secret)) return json({ error: 'Invalid signature.' }, 400);
   let event: { type?: string; data?: { object?: { id?: string; payment_status?: string; metadata?: Record<string, string> } } };
   try { event = JSON.parse(payload); } catch { return json({ error: 'Invalid payload.' }, 400); }
+  // Membership subscriptions: first checkout, each invoice, and subscription changes (lib/membership-billing.ts).
+  const membership = membershipEventUpdate(event as Parameters<typeof membershipEventUpdate>[0]);
+  if (membership) {
+    const db = getDatabase(); if (!db) return json({ error: 'Storage unavailable.' }, 503);
+    await applyMembershipEvent(db, membership, new Date().toISOString());
+    return json({ received: true });
+  }
   const session = event.data?.object;
   if (!['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type || '') || session?.payment_status !== 'paid') return json({ received: true });
   const paymentId = session.metadata?.payment_id, tenantId = session.metadata?.tenant_id;

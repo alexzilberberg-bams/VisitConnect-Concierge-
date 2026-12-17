@@ -116,3 +116,19 @@ export const phiAccessLog = sqliteTable('phi_access_log', {
   actorId: text('actor_id').notNull(), actor: text('actor').notNull(), role: text('role').notNull(),
   action: text('action').notNull(), detail: text('detail').notNull(), createdAt: text('created_at').notNull(),
 }, table => [index('phi_access_log_tenant_created').on(table.tenantId, table.createdAt)]);
+
+// Memberships billed by VC Concierge (lib/membership-billing.ts): demo billing, or a Stripe subscription.
+export const memberships = sqliteTable('memberships', {
+  id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(), requestId: text('request_id'),
+  memberName: text('member_name').notNull(), memberDob: text('member_dob').notNull(), memberPhone: text('member_phone').notNull(),
+  planId: text('plan_id').notNull(), planName: text('plan_name').notNull(), interval: text('interval').notNull(), amountCents: text('amount_cents').notNull(),
+  status: text('status').notNull(), provider: text('provider').notNull(), providerRef: text('provider_ref'),
+  currentPeriodEnd: text('current_period_end'), cancelAtPeriodEnd: text('cancel_at_period_end').notNull().default('0'),
+  failedAttempts: text('failed_attempts').notNull().default('0'), lastAttemptAt: text('last_attempt_at'),
+  version: text('version').notNull(), createdAt: text('created_at').notNull(), createdBy: text('created_by').notNull(), updatedAt: text('updated_at').notNull(),
+}, table => [index('memberships_member').on(table.tenantId, table.memberPhone), index('memberships_request').on(table.tenantId, table.requestId), index('memberships_renewal').on(table.tenantId, table.status, table.currentPeriodEnd)]);
+export const membershipCharges = sqliteTable('membership_charges', {
+  id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(), membershipId: text('membership_id').notNull(),
+  amountCents: text('amount_cents').notNull(), periodStart: text('period_start').notNull(), periodEnd: text('period_end').notNull(),
+  status: text('status').notNull(), provider: text('provider').notNull(), providerRef: text('provider_ref'), createdAt: text('created_at').notNull(),
+}, table => [index('membership_charges_membership').on(table.tenantId, table.membershipId, table.createdAt), uniqueIndex('membership_charges_provider_ref').on(table.tenantId, table.providerRef)]);
