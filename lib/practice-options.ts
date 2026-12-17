@@ -13,11 +13,33 @@ export type PracticeType = 'medical' | 'veterinary';
 // billed to insurance. 'membership': membership only, no insurance at booking. 'insurance': a conventional practice.
 export type BillingModel = 'insurance' | 'hybrid' | 'membership';
 export const MAX_AGREEMENT_CHARS = 12000;
+
+// Practice branding on patient pages ----------------------------------------
+// The logo is stored as a data URL so pages load it from VC Concierge itself (the CSP allows only same-origin and
+// data images). SVG is refused because it can carry script.
+export const MAX_LOGO_CHARS = 140_000; // about 100 KB of image once base64 encoded
+export function validLogo(value: string): boolean {
+  return value === '' || (value.length <= MAX_LOGO_CHARS && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value));
+}
+const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+const luminance = (hex: string) => [0, 1, 2].map(i => channel(hex, i)).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+// White button text on the brand color must meet WCAG AA contrast (4.5:1).
+export const whiteTextContrast = (hex: string) => 1.05 / (luminance(hex) + 0.05);
+export function validBrandColor(value: string): boolean {
+  return value === '' || (/^#[0-9a-fA-F]{6}$/.test(value) && whiteTextContrast(value) >= 4.5);
+}
+const mix = (hex: string, toward: number, amount: number) => '#' + [0, 1, 2].map(i => Math.round((channel(hex, i) * (1 - amount) + toward * amount) * 255).toString(16).padStart(2, '0')).join('');
+// The three shades the patient pages use: buttons and marks, hover and active text, and soft backgrounds.
+export function brandPalette(hex: string): { brand: string; dark: string; soft: string } | null {
+  if (!hex || !validBrandColor(hex)) return null;
+  const brand = hex.toLowerCase();
+  return { brand, dark: mix(brand, 0, 0.18), soft: mix(brand, 1, 0.92) };
+}
 export const billingModels: readonly BillingModel[] = ['hybrid', 'membership', 'insurance'];
-export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean };
+export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; brandColor: string; logoDataUrl: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean };
 // athenaScheduling: read each doctor's open times from athenahealth (sandbox for now). athenaBooking: also book
 // them back into athenahealth and match or create the patient's chart. Both are off by default.
-export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
+export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', brandColor: '', logoDataUrl: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
 
 const reviewHosts = ['g.page', 'www.google.com', 'google.com', 'search.google.com', 'maps.google.com', 'maps.app.goo.gl', 'g.co'];
 // Only Google review destinations are accepted, so a published practice cannot send patients to an arbitrary site.
@@ -51,11 +73,15 @@ export function readPracticeOptions(input: unknown, previous: Partial<PracticeOp
   // The practice's own agreement text, reviewed by its attorney. People who want to join accept it before signing.
   const membershipAgreement = p.membershipAgreement === undefined ? base.membershipAgreement : p.membershipAgreement;
   if (typeof membershipAgreement !== 'string' || membershipAgreement.length > MAX_AGREEMENT_CHARS) throw new Error(`Keep the membership agreement under ${MAX_AGREEMENT_CHARS.toLocaleString('en-US')} characters.`);
+  const brandColor = p.brandColor === undefined ? base.brandColor : p.brandColor;
+  if (typeof brandColor !== 'string' || !validBrandColor(brandColor.trim())) throw new Error('Choose a brand color dark enough for white text, as #RRGGBB.');
+  const logoDataUrl = p.logoDataUrl === undefined ? base.logoDataUrl : p.logoDataUrl;
+  if (typeof logoDataUrl !== 'string' || !validLogo(logoDataUrl)) throw new Error('Use a PNG, JPEG or WebP logo under 100 KB.');
   const athenaDepartmentId = p.athenaDepartmentId === undefined ? base.athenaDepartmentId : p.athenaDepartmentId;
   if (typeof athenaDepartmentId !== 'string' || !/^\d{0,10}$/.test(athenaDepartmentId.trim())) throw new Error('The athenahealth department ID is a number, such as 1.');
   const athenaScheduling = bool('athenaScheduling');
   if (athenaScheduling && !athenaDepartmentId.trim()) throw new Error('Enter the athenahealth department ID to turn on athenahealth scheduling.');
-  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking') };
+  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), brandColor: brandColor.trim().toLowerCase(), logoDataUrl, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking') };
 }
 
 // Payments ---------------------------------------------------------------
