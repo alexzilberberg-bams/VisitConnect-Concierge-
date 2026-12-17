@@ -6,7 +6,7 @@ export type DeploymentMode = 'demo' | 'pilot';
 // deployment turns it on only with DEMO_TIMES = "fictional-only", for a showcase practice that uses
 // fictional data. A real practice leaves it off and shows only EMR times.
 export type Deployment = { tenantId: string; mode: DeploymentMode; sampleTimes: boolean };
-export const DEMO_TENANT_ID = 'thin-back-on-rhythm-demo';
+export const DEMO_TENANT_ID = 'vc-concierge-local-demo';
 export const PRACTICE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,59}$/;
 
 export function readDeployment(bindings: Record<string, unknown>): Deployment {

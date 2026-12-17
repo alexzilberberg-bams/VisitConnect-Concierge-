@@ -1,4 +1,5 @@
 import { encodeQuestionnaire, questionnaireKeys } from '../lib/questionnaires.ts';
+import { specialtyTemplates } from '../lib/specialty-templates.ts';
 import { PDFDocument } from 'pdf-lib';
 import { writeFile } from 'node:fs/promises';
 import { signInFixture } from './staff-login-helper.mjs';
@@ -29,10 +30,13 @@ for (const [headers, body, expected] of [
   // The framework may reject cross-origin requests before our JSON handler runs.
   if (rejected.headers.get('content-type')?.includes('application/json')) assert.equal(rejected.headers.get('cache-control'), 'no-store');
 }
+// The demo practice starts with a specialty starter setup on, so its questions are answered too.
+const template = p.options?.specialtyTemplate;
+const specialtyAnswers = template ? { template, answers: Object.fromEntries(specialtyTemplates[template].questions.map(q => [q.key, 'None reported'])) } : undefined;
 const specialty = p.scheduling.specialties[0];
 const service = specialty.services[0];
 const doctor = p.scheduling.doctors.find(d => service.doctorIds.includes(d.id));
-const base = { ...emptyIntake(), membership: 'member', questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(key => [key, 'None reported']))), name: 'Demo Test Patient', dob: '1985-04-12', phone: '555-555-0101', email: 'test@example.com', address: '123 Fictional Street', specialtyId: specialty.id, serviceId: service.id, doctorId: doctor.id, slotId: demoSlots(doctor.id)[0].id, coverage: 'insurance', carrier: p.carriers[0], memberId: 'DEMO-123', referral: 'Fictional referring office / DEMO-REF', consent: true, signature: 'Demo Test Patient', formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: crypto.randomUUID() };
+const base = { ...emptyIntake(), membership: 'member', questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(key => [key, 'None reported'])), specialtyAnswers), name: 'Demo Test Patient', dob: '1985-04-12', phone: '555-555-0101', email: 'test@example.com', address: '123 Fictional Street', specialtyId: specialty.id, serviceId: service.id, doctorId: doctor.id, slotId: demoSlots(doctor.id)[0].id, coverage: 'insurance', carrier: p.carriers[0], memberId: 'DEMO-123', referral: 'Fictional referring office / DEMO-REF', consent: true, signature: 'Demo Test Patient', formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: crypto.randomUUID() };
 const slots = await request('availability', { intake: base });
 assert.equal(slots.writeMode, 'disabled'); assert.ok(slots.slots.some(s => s.id === base.slotId));
 const missingQuestionnaire = await request('submit', { intake: { ...base, questionnaire: '' } }, 422);
