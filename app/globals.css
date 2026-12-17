@@ -19,3 +19,4 @@
 .patientSide{margin-bottom:24px}.patientSide .stats{margin-bottom:12px}
 .familyChoice legend{font-size:14px;font-weight:600;margin-bottom:8px}
 .onboardingOffer{margin:20px 0;padding:16px;border:1px solid var(--line, #e3e3e8);border-radius:12px;text-align:left}.onboardingOffer h3{margin-top:0}.laterLink{margin-top:12px;display:grid;gap:8px}.laterLink code{word-break:break-all}
+.passwordInput{position:relative;display:block}.passwordInput input{padding-right:48px}.passwordInput .reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#52657c;padding:6px;border-radius:6px;display:grid;place-items:center}.passwordInput .reveal:hover{color:#182c46;background:#eef3f8}
