@@ -82,3 +82,24 @@ test('staff membership check: demo answers by phone and only for patients who sa
   assert.ok(validPaymentDescription('Membership fee'));
   assert.ok(validPaymentDescription('Non-covered service'));
 });
+
+test('people who want to join accept the practice agreement, and the accepted text is kept', async () => {
+  const text = 'Fictional membership agreement. Annual fee. Membership is not insurance.';
+  const p: Practice = { ...initialPractice, options: { ...defaultPracticeOptions, billingModel: 'hybrid', membershipAgreement: text } };
+  const joining = { ...booking, ...forms, membership: 'joining' as const, coverage: 'self-pay' as const };
+  assert.ok(validateIntake(p, joining, now).includes('agreementError'));
+  assert.equal(correctionStep(['agreementError']), 4);
+  const handoff = createHandoff(p, { ...joining, agreement: 'accepted' }, now);
+  assert.deepEqual(handoff.membershipAgreement, { text, acceptedAt: now.toISOString(), acceptedBy: 'Taylor Demo' });
+  // Members and practices without agreement text are not asked.
+  assert.ok(validateIntake(p, { ...joining, membership: 'member', agreement: 'accepted' }, now).includes('agreementError'));
+  assert.deepEqual(validateIntake(p, { ...joining, membership: 'member' }, now), []);
+  assert.deepEqual(validateIntake(practice('hybrid'), joining, now), []);
+  assert.equal(createHandoff(practice('hybrid'), joining, now).membershipAgreement, null);
+  // Onboarding after booking asks for it too.
+  assert.deepEqual(onboardingErrors(p, booking, { ...forms, coverage: 'self-pay', membership: 'joining' }), ['agreementError']);
+  assert.deepEqual(onboardingErrors(p, booking, { ...forms, coverage: 'self-pay', membership: 'joining', agreement: 'accepted' }), []);
+  // Insurance-only practices never keep agreement text.
+  assert.equal(readPracticeOptions({ billingModel: 'insurance', membershipAgreement: text }).membershipAgreement, '');
+  assert.throws(() => readPracticeOptions({ membershipAgreement: 'x'.repeat(12001) }), /under 12,000/);
+});

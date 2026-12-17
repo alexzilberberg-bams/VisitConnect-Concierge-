@@ -10,7 +10,7 @@ test('only https Google review links are accepted', () => {
 });
 test('practice options default to off and keep previous values when omitted', () => {
   assert.deepEqual(readPracticeOptions(undefined), defaultPracticeOptions);
-  const previous = { practiceType: 'medical' as const, billingModel: 'insurance' as const, googleReviewUrl: 'https://g.page/r/x/review', paymentsEnabled: true, eligibilityChecks: false, bookingMode: 'instant' as const, specialtyTemplate: '' as const, familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
+  const previous = { practiceType: 'medical' as const, billingModel: 'insurance' as const, membershipAgreement: '', googleReviewUrl: 'https://g.page/r/x/review', paymentsEnabled: true, eligibilityChecks: false, bookingMode: 'instant' as const, specialtyTemplate: '' as const, familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false };
   assert.deepEqual(readPracticeOptions({}, previous), previous);
   assert.deepEqual(readPracticeOptions({ eligibilityChecks: true, googleReviewUrl: ' https://g.page/r/y ' }, previous), { ...previous, eligibilityChecks: true, googleReviewUrl: 'https://g.page/r/y' });
   assert.throws(() => readPracticeOptions({ bookingMode: 'auto' }), /request or instant/);
@@ -19,7 +19,7 @@ test('practice options default to off and keep previous values when omitted', ()
 });
 test('publishing a practice saves validated options', () => {
   const published = publishPractice({ ...initialPractice, options: { googleReviewUrl: 'https://g.page/r/abc', paymentsEnabled: true, eligibilityChecks: true, bookingMode: 'instant' } }, initialPractice);
-  assert.deepEqual(published.options, { practiceType: 'medical', billingModel: 'insurance', googleReviewUrl: 'https://g.page/r/abc', paymentsEnabled: true, eligibilityChecks: true, bookingMode: 'instant', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false });
+  assert.deepEqual(published.options, { practiceType: 'medical', billingModel: 'insurance', membershipAgreement: '', googleReviewUrl: 'https://g.page/r/abc', paymentsEnabled: true, eligibilityChecks: true, bookingMode: 'instant', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false });
   assert.deepEqual(publishPractice(initialPractice, initialPractice).options, { ...defaultPracticeOptions, billingModel: 'insurance' });
   assert.throws(() => publishPractice({ ...initialPractice, options: { googleReviewUrl: 'https://phish.example' } }, initialPractice), /Google review/);
 });
