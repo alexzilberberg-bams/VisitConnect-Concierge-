@@ -71,6 +71,13 @@
       "when": 1795452017659,
       "tag": "0009_phi_access_log",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797478427626,
+      "tag": "0010_visit_kinds",
+      "breakpoints": true
     }
   ]
 }

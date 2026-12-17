@@ -77,6 +77,11 @@ export const checkinPasses = sqliteTable('checkin_passes', {
   status: text('status').notNull(),
   version: text('version').notNull(),
   arrivedAt: text('arrived_at'),
+  // Telehealth and house calls (lib/visit-kinds.ts). The address is entered by staff for house calls only.
+  visitKind: text('visit_kind').notNull().default('in-person'),
+  visitAddress: text('visit_address'),
+  enRouteAt: text('en_route_at'),
+  etaMinutes: text('eta_minutes'),
 });
 
 export const teamMembers = sqliteTable("team_members", {

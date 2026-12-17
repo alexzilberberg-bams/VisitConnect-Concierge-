@@ -17,7 +17,7 @@ const services = [
   ['telehealth', 'Telehealth visit (video or phone)'],
   ['house-call', 'House call'],
   ['followup', 'Follow-up visit'],
-].map(([key, name]) => ({ id: `hl-demo-${key}`, emrId: '2', name, visible: true, doctorIds }));
+].map(([key, name]) => ({ id: `hl-demo-${key}`, emrId: '2', name, visible: true, doctorIds, visitKind: key === 'telehealth' || key === 'meet' ? 'telehealth' as const : key === 'house-call' ? 'house-call' as const : 'in-person' as const }));
 
 export const sampleMembershipAgreement = `SAMPLE MEMBERSHIP AGREEMENT (fictional demo text, not legal advice)
 
@@ -40,6 +40,6 @@ export const conciergeDemoPractice: Practice = {
     specialties: [{ id: 'hl-demo-concierge', emrId: '1', name: 'Concierge Medicine', visible: true, services }],
     doctors: doctors.map((d, i) => ({ id: doctorIds[i], emrId: d.emrId, name: d.name, specialtyIds: ['hl-demo-concierge'], serviceIds: services.map(s => s.id), visible: true, practiceNewPatients: true, emrNewPatientEligibility: 'allowed' as const })),
   },
-  options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89' },
+  options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89', telehealthUrl: 'https://video.example.com/harborlight-demo' },
 };
 export const practiceIdentity = { address: '200 Harborlight Way, Suite 300 · Boca Raton, FL 33432 (fictional)' };

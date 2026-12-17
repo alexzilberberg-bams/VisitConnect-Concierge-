@@ -9,3 +9,13 @@ The `/pass#token` mobile screen shows a QR and appointment time without patient 
 This is fictional-data demonstration software. Staff confirmation is not an EMR booking, arrival does not update an EMR, and external forms are not synchronized. The site remains owner-private, so recipients need authorized site access to open a mobile link. Saved QR images work offline. Email opens a draft for a human to send; there is no automatic email or SMS service configured. Production delivery, patient access, office timezone policy, and EMR synchronization require separate integration.
 
 Validation: `npm run test:demo`, `npx tsc --noEmit`, `npm run build`, and local `tests/http-smoke.mjs` (which runs QR authorization, token replacement/revocation, response privacy, concurrent arrival, and replay checks).
+
+## Telehealth and house calls
+
+Each service has a "Where the visit happens" setting in Practice setup: in person (default), telehealth or house call. Services saved before the setting existed are read from their name ("telehealth", "video" or "virtual" means telehealth; "house call" or "home visit" means house call).
+
+- **In person**: unchanged. The pass shows a QR code and the front desk scans it.
+- **Telehealth**: the pass has no QR. It shows the practice's video link (Practice setup → Video visit link: Zoom, Doxy.me or the EHR's room, https only) and an "I'm ready" button from 30 minutes before the visit. Tapping it checks the patient in. Staff can also press "Start video visit" on the request.
+- **House call**: staff enter the visit address when they issue the pass. On the request, the clinician presses "On my way" with a travel time, then "Arrived at the home". The patient's pass shows the address, "on the way, about N minutes", and arrival.
+
+Arrival is saved in VC Concierge only (no EHR write), as for in-person check-in. Travel-time routing between visits is not built: the clinician enters an estimate.

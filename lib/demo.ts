@@ -1,5 +1,6 @@
 import { defaultSchedulingConfig, getEligibleDoctors, normalizeSchedulingConfig, type SchedulingConfig } from './scheduling.ts';
 
+import { isVisitKind, visitKindOf } from './visit-kinds.ts';
 import { readQuestionnaire, QUESTIONNAIRE_VERSION, VET_QUESTIONNAIRE_VERSION } from './questionnaires.ts';
 import { readPracticeOptions, defaultPracticeOptions, type BillingModel, type PracticeOptions, type EligibilityResult, type MembershipCheck } from './practice-options.ts';
 
@@ -70,6 +71,7 @@ export function publishPractice(input: unknown, previous: Practice): Practice {
       const e = edit.services?.find(x => x.id === service.id);
       if (!e || typeof e.name !== 'string' || !e.name.trim() || typeof e.visible !== 'boolean') throw new Error('Invalid scheduling service.');
       service.name = e.name.trim().slice(0, 100); service.visible = e.visible;
+      if (e.visitKind !== undefined) { if (!isVisitKind(e.visitKind)) throw new Error('Choose in person, telehealth or house call for each service.'); service.visitKind = e.visitKind; }
     }
   }
   for (const d of scheduling.doctors) {
@@ -179,7 +181,7 @@ export function createHandoff(p: Practice, d: Intake, now = new Date(), availabl
   const specialty = p.scheduling.specialties.find(s => s.id === d.specialtyId);
   const service = specialty?.services.find(s => s.id === d.serviceId);
   const doctor = p.scheduling.doctors.find(s => s.id === d.doctorId);
-  return { ...d, practiceName: p.name, id: `thin-${d.idempotencyKey}`, intakeChannel: 'visitconnect' as const, createdAt: now.toISOString(), status: 'pending', assignee: d.action === 'frontdesk' ? 'Front desk' : d.action === 'doctorQuestion' ? `Clinical team · ${doctor!.name}` : d.action === 'refill' || d.action === 'referral' ? 'Clinical team' : d.action === 'records' ? 'Records team' : 'Scheduling team', identityStatus: 'staff-verification-required', coverageStatus: coverageStatusOf(d), membershipStatus: membershipStatusOf(d), membershipAgreement: agreementRecord(p, d, now.toISOString()), onboarding: d.action !== 'schedule' ? 'not-applicable' as const : isBookingOnly(d) ? 'pending' as const : 'complete' as const, writeMode: 'disabled', emr: p.emrVendor || 'Athena', mapping: d.action === 'schedule' ? { specialtyEmrId: specialty!.emrId, appointmentTypeEmrId: service!.emrId, providerEmrId: doctor!.emrId } : null, appointment: d.action === 'schedule' ? `${specialty!.name} · ${service!.name} · ${doctor!.name}` : null, signatureAt: d.signature ? now.toISOString() : '' };
+  return { ...d, practiceName: p.name, id: `thin-${d.idempotencyKey}`, intakeChannel: 'visitconnect' as const, createdAt: now.toISOString(), status: 'pending', assignee: d.action === 'frontdesk' ? 'Front desk' : d.action === 'doctorQuestion' ? `Clinical team · ${doctor!.name}` : d.action === 'refill' || d.action === 'referral' ? 'Clinical team' : d.action === 'records' ? 'Records team' : 'Scheduling team', identityStatus: 'staff-verification-required', coverageStatus: coverageStatusOf(d), membershipStatus: membershipStatusOf(d), membershipAgreement: agreementRecord(p, d, now.toISOString()), onboarding: d.action !== 'schedule' ? 'not-applicable' as const : isBookingOnly(d) ? 'pending' as const : 'complete' as const, writeMode: 'disabled', emr: p.emrVendor || 'Athena', mapping: d.action === 'schedule' ? { specialtyEmrId: specialty!.emrId, appointmentTypeEmrId: service!.emrId, providerEmrId: doctor!.emrId } : null, appointment: d.action === 'schedule' ? `${specialty!.name} · ${service!.name} · ${doctor!.name}` : null, visitKind: d.action === 'schedule' ? visitKindOf(service) : null, signatureAt: d.signature ? now.toISOString() : '' };
 }
 export type StaffNote = { id: string; text: string; actorId: string; actor: string; createdAt: string };
 // Instant booking: the slot is held in VC Concierge at submission; the EHR write, when connected, is recorded here.

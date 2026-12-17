@@ -1,3 +1,4 @@
+import type { VisitKind } from "./visit-kinds.ts";
 export type PatientKind = "new" | "existing";
 export type EmrNewPatientEligibility = "allowed" | "existing_only";
 
@@ -18,6 +19,8 @@ export type SchedulingService = {
   name: string;
   visible: boolean;
   doctorIds: string[];
+  // In person (default), telehealth or house call. See lib/visit-kinds.ts.
+  visitKind?: VisitKind;
 };
 
 export type SchedulingSpecialty = {
