@@ -8,7 +8,7 @@ Shared fixes from VisitConnect can be brought over with `git format-patch` in EM
 
 From the repository root, run `npm ci`, then `npx wrangler d1 migrations apply bams-thin-local --local`, then `npm run dev`. Use the URL printed by Vite. Open Staff access and create the first supervisor with an email address, username and password on the local demo. The first-account setup is available only in a development build on loopback. Staff can then sign in using either email or username. Supervisors can create or disable regular staff accounts and customize role permissions. Production staff bootstrap and identity-provider integration must be agreed and tested before deployment; the local setup flow is not a production provisioning method.
 
-The demo uses fictional patient data. D1 stores practice configuration, requests, signatures, staff accounts, permission policy and audit events under the separate `thin-back-on-rhythm-demo` tenant. Missing storage produces an error rather than a false successful submission. Apply all migrations before starting the server.
+The demo uses fictional patient data. D1 stores practice configuration, requests, signatures, staff accounts, permission policy and audit events under the separate `vc-concierge-local-demo` tenant (Harborlight Concierge Medicine, a fictional hybrid concierge practice in lib/concierge-demo.ts). Missing storage produces an error rather than a false successful submission. Apply all migrations before starting the server.
 
 ## Demo walkthrough
 

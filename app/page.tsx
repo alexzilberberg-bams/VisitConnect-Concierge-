@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { petSpeciesList, relationships, emptyIntake, changeIntake, composeAddress, emptyAddress, type AddressParts, validateIntake, correctionStep, phoneLink, onboardingErrors, membershipAsked, insuranceOffered, agreementRequired, type Intake, type Practice, type Slot, type Handoff, type Language } from '../lib/demo';
 import { getVisibleSpecialties, getVisibleServices, getEligibleDoctors } from '../lib/scheduling';
 import { t, type Word } from '../lib/i18n';
-import { practiceIdentity } from '../lib/back-on-rhythm';
+import { practiceIdentity } from '../lib/concierge-demo';
 import RequestDetails from './request-details';
 import AppointmentPass from './appointment-pass';
 import { PatientQuestionnaires, QuestionnaireSummary } from './patient-questionnaires';
@@ -34,7 +34,7 @@ export default function App() {
   // sampleTimes: example appointment times are allowed (local demo, or a hosted demo with fictional data).
   const [sampleTimes, setSampleTimes] = useState(true);
   const fictionalHosted = pilot && sampleTimes;
-  useEffect(() => { if (practice?.name) document.title = pilot ? `${practice.name} · VC Concierge` : 'Back on Rhythm — VC Concierge demo'; }, [pilot, practice?.name]);
+  useEffect(() => { if (practice?.name) document.title = pilot ? `${practice.name} · VC Concierge` : `${practice.name} — VC Concierge demo`; }, [pilot, practice?.name]);
   const [draft, setDraft] = useState<Practice | null>(null);
   const [staffData, setStaffData] = useState<StaffData>({ requests: [], audit: [] });
   const [d, setD] = useState<Intake>(emptyIntake);
@@ -191,7 +191,7 @@ export default function App() {
   const logo = practice?.options?.logoDataUrl || '';
   const mark = (symbol: string) => logo ? <img className="logo" src={logo} alt=""/> : <span className="mark" aria-hidden="true">{symbol}</span>;
   return <main style={palette ? { '--brand': palette.brand, '--brand-dark': palette.dark, '--brand-soft': palette.soft } as React.CSSProperties : undefined}>
-    <header className="top">{pilot || !practice ? <a className="brand" href="/" aria-label={`${practice?.name ?? 'Practice'} home`}>{mark('+')}<span><b>{practice?.name}</b><small>powered by VC Concierge</small></span></a> : <a className="brand" href="/" aria-label="Back on Rhythm demo home">{mark('♥')}<span>Back on <b>Rhythm</b><small>Cardiac Arrhythmia Service · powered by VC Concierge</small></span></a>}<nav aria-label="Demo views">{(['patient','staff','results','practice','access'] as const).map(v => <button key={v} className={view === v ? 'active' : ''} disabled={busy} onClick={() => switchView(v)}>{v === 'patient' ? tr('patient') : v === 'staff' ? 'Staff queue' : v === 'access' ? 'Staff access' : v === 'results' ? 'Results' : 'Practice setup'}</button>)}</nav>{!pilot && <span className="pill">Demo</span>}</header>
+    <header className="top">{pilot || !practice ? <a className="brand" href="/" aria-label={`${practice?.name ?? 'Practice'} home`}>{mark('+')}<span><b>{practice?.name}</b><small>powered by VC Concierge</small></span></a> : <a className="brand" href="/" aria-label={`${practice.name} demo home`}>{mark('+')}<span><b>{practice.name}</b><small>Fictional demo practice · powered by VC Concierge</small></span></a>}<nav aria-label="Demo views">{(['patient','staff','results','practice','access'] as const).map(v => <button key={v} className={view === v ? 'active' : ''} disabled={busy} onClick={() => switchView(v)}>{v === 'patient' ? tr('patient') : v === 'staff' ? 'Staff queue' : v === 'access' ? 'Staff access' : v === 'results' ? 'Results' : 'Practice setup'}</button>)}</nav>{!pilot && <span className="pill">Demo</span>}</header>
     <section className="emergencyBanner" aria-label={tr('emergency')}><div><strong>{tr('emergency')}</strong><p>{tr('emergencyNote')}</p></div><a href="tel:911">{tr('call911')} ↗</a></section>
     <div className="workspace"><div className="pageTitle"><div><p className="eyebrow">{view === 'patient' ? (pilot ? '' : tr('demo')) : pilot ? `${(practice?.name ?? '').toUpperCase()} / PRACTICE WORKSPACE` : 'BACK ON RHYTHM / PRACTICE WORKSPACE'}</p><h1>{view === 'patient' ? practice?.name || (pilot ? '' : 'Cardiac Arrhythmia Service') : view === 'staff' ? 'Patient requests' : view === 'access' ? 'Staff access' : view === 'results' ? 'VC Concierge results' : 'Practice setup'}</h1></div>{view !== 'patient' && <button className="secondary" disabled={busy} onClick={() => void load()}>Refresh</button>}</div>
     {view === 'patient' && fictionalHosted && <div className="practiceIntro"><p className="hint">{tr('hostedDemoNote')}</p></div>}

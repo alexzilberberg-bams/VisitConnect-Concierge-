@@ -2,6 +2,7 @@
 // Run after http-smoke.mjs against the same temporary server and database.
 import assert from 'node:assert/strict';
 import { encodeQuestionnaire, questionnaireKeys } from '../lib/questionnaires.ts';
+import { specialtyTemplates } from '../lib/specialty-templates.ts';
 import { emptyIntake } from '../lib/demo.ts';
 import { signInFixture } from './staff-login-helper.mjs';
 const origin = process.env.DEMO_TEST_ORIGIN;
@@ -18,13 +19,16 @@ const options = (op, data, expected, auth) => post('/api/options', op, data, exp
 const { practice } = await (await fetch(`${origin}/api/demo`)).json();
 
 // Off by default: staff tools refuse until the practice turns them on.
+// The demo practice starts with a specialty starter setup on, so its questions are answered too.
+const template = practice.options?.specialtyTemplate;
+const specialtyAnswers = template ? { template, answers: Object.fromEntries(specialtyTemplates[template].questions.map(q => [q.key, 'None reported'])) } : undefined;
 const specialty = practice.scheduling.specialties[0], service = specialty.services[0];
 const doctor = practice.scheduling.doctors.find(d => service.doctorIds.includes(d.id));
 await demo('publish', { practice: { ...practice, options: { googleReviewUrl: 'https://evil.example/r' } } }, 422);
 const { practice: p } = await demo('publish', { practice: { ...practice, options: { googleReviewUrl: 'https://g.page/r/fictional-review', paymentsEnabled: true, eligibilityChecks: true, bookingMode: 'instant' } } });
 assert.equal(p.options.bookingMode, 'instant');
 
-const intake = (name, slotId, memberId = 'DEMO-124') => ({ ...emptyIntake(), membership: 'member', questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(k => [k, 'None reported']))), name, dob: '1979-02-03', phone: '555-555-0142', email: 'options@example.com', address: '45 Fictional Avenue', specialtyId: specialty.id, serviceId: service.id, doctorId: doctor.id, slotId, coverage: 'insurance', carrier: p.carriers[0], memberId, referral: 'Fictional referral', consent: true, signature: name, formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: crypto.randomUUID() });
+const intake = (name, slotId, memberId = 'DEMO-124') => ({ ...emptyIntake(), membership: 'member', questionnaire: encodeQuestionnaire(Object.fromEntries(questionnaireKeys.map(k => [k, 'None reported'])), specialtyAnswers), name, dob: '1979-02-03', phone: '555-555-0142', email: 'options@example.com', address: '45 Fictional Avenue', specialtyId: specialty.id, serviceId: service.id, doctorId: doctor.id, slotId, coverage: 'insurance', carrier: p.carriers[0], memberId, referral: 'Fictional referral', consent: true, signature: name, formsVersion: p.formsVersion, revision: p.revision, idempotencyKey: crypto.randomUUID() });
 const before = await demo('availability', { intake: intake('Avery Example', '') });
 assert.equal(before.source, 'demo');
 const slotId = before.slots[0].id;

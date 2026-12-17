@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { can, type StaffRole } from '../access-policy';
 import { readDeployment } from '../deployment';
-import { backOnRhythmPractice } from '../back-on-rhythm';
+import { conciergeDemoPractice } from '../concierge-demo';
 import type { Practice } from '../demo';
 import { identityFromRequest, findActiveStaff, type StaffMember } from '../staff-identity';
 export { can };
@@ -28,7 +28,7 @@ export const TENANT_ID = DEPLOYMENT.tenantId;
 // A pilot deployment must be seeded (scripts/new-pilot.mjs) and otherwise reports that setup is incomplete.
 export function practiceOrFallback(profileJson: string | null | undefined): Practice | null {
   if (profileJson) return JSON.parse(profileJson);
-  return DEPLOYMENT.mode === 'demo' ? structuredClone(backOnRhythmPractice) : null;
+  return DEPLOYMENT.mode === 'demo' ? structuredClone(conciergeDemoPractice) : null;
 }
 export const PRACTICE_NOT_SEEDED = 'This practice has not been set up yet. Please call the office.';
 
