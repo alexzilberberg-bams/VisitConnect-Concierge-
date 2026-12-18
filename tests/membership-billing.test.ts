@@ -99,3 +99,14 @@ test('Stripe webhook events map to membership changes', () => {
   assert.equal(membershipEventUpdate({ type: 'customer.subscription.updated', data: { object: { id: 'sub_1', status: 'past_due', metadata: { membership_id: 'mem-1', tenant_id: 't' } } } })?.status, 'past-due');
   assert.equal(membershipEventUpdate({ type: 'invoice.paid', data: { object: { id: 'in_2', lines: { data: [] } } } }), null);
 });
+
+test('a plan keeps what its fee covers, and access wording is flagged for practices that bill insurance', async () => {
+  const { readMembershipPlans, mentionsAccess } = await import('../lib/membership-billing.ts');
+  const [plan] = readMembershipPlans([{ name: 'Gold', monthlyCents: 10_000, annualCents: 0, covers: '  Extended   wellness assessment ' }]);
+  assert.equal(plan.covers, 'Extended wellness assessment');
+  assert.equal('covers' in readMembershipPlans([{ name: 'Basic', monthlyCents: 10_000, annualCents: 0 }])[0], false);
+  assert.throws(() => readMembershipPlans([{ name: 'Long', monthlyCents: 10_000, annualCents: 0, covers: 'x'.repeat(301) }]));
+  assert.equal(mentionsAccess('24/7 phone access to your doctor'), true);
+  assert.equal(mentionsAccess('Same-day appointments'), true);
+  assert.equal(mentionsAccess('Nutrition coaching and travel medicine'), false);
+});

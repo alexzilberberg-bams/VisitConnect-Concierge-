@@ -43,7 +43,7 @@ export const specialtyTemplates: Record<SpecialtyTemplateId, SpecialtyTemplate> 
   // members expect same-day sick visits, telehealth and sometimes house calls. Membership and hybrid billing are set
   // with the Billing practice setting; the template covers services, questions and setup.
   concierge: {
-    id: 'concierge', label: 'Concierge medicine (membership primary care)', specialtyName: 'Concierge Medicine', setupHours: '3 to 4 hours',
+    id: 'concierge', label: 'Membership primary care (concierge, hybrid or direct primary care)', specialtyName: 'Internal Medicine', setupHours: '3 to 4 hours',
     sectionTitle: ['Your care preferences', 'Sus preferencias de atención', 'Suas preferências de atendimento', 'Ваши предпочтения по обслуживанию', 'Preferans swen ou'],
     services: [
       { key: 'meet', name: 'Meet the doctor (prospective members)', referralSuggested: false, match: ['meet', 'introduct', 'discovery', 'consult'] },

@@ -4,6 +4,19 @@ VC Concierge is BAMS Technology's booking and patient-request app for small conc
 
 Shared fixes from VisitConnect can be brought over with `git format-patch` in EMR-Solution-1 and `git am -p2` here, because VisitConnect keeps the app under `thin/` and this repository keeps it at the root.
 
+## Every request handled
+
+Every patient request (appointment, refill, referral, records, front-desk or doctor question) gets an owner, a due time and a status the patient can see:
+
+- **Due time** by request type (appointments and front-desk questions 24 hours, doctor questions and refills 48, referrals 72, records 120; calendar hours in the demo). See `lib/request-tracking.ts`.
+- **Owner:** staff take a request or hand it back to the team. The queue filters by Mine, No owner and Overdue, and shows how long each request has left.
+- **Patient status page:** the receipt gives a private link (`/track#<request id>.<token>`, the token is stored only as a hash). It shows Received, Being handled or Done, who is handling it (first name and team), when it's expected and the practice's latest update, in all five languages. Nothing clinical and no staff notes.
+- **Results:** share of requests closed by their due time, average time to close, open overdue requests and open requests with no owner.
+
+Nothing is texted or emailed to the patient, and nothing is written to the EMR.
+
+Concierge is a billing setting, not a specialty: the demo practice's specialty is Internal Medicine and membership is set under Billing (insurance only, hybrid concierge, or membership only for direct primary care). Each membership plan says what its fee covers; for practices that bill insurance, the setup flags plans described as access (24/7 calls, same-day visits), which some payers count as already covered.
+
 ## Run locally
 
 From the repository root, run `npm ci`, then `npx wrangler d1 migrations apply bams-thin-local --local`, then `npm run dev`. Use the URL printed by Vite. Open Staff access and create the first supervisor with an email address, username and password on the local demo. The first-account setup is available only in a development build on loopback. Staff can then sign in using either email or username. Supervisors can create or disable regular staff accounts and customize role permissions. Production staff bootstrap and identity-provider integration must be agreed and tested before deployment; the local setup flow is not a production provisioning method.

@@ -22,7 +22,7 @@ const services = [
 
 export const sampleMembershipAgreement = `SAMPLE MEMBERSHIP AGREEMENT (fictional demo text, not legal advice)
 
-Harborlight Concierge Medicine offers an annual membership. The membership fee covers enhanced access: same-day or next-day appointments, longer visits, direct messaging with your doctor, and an annual comprehensive physical.
+Harborlight Concierge Medicine offers an annual membership. The membership fee pays for services your insurance plan does not cover: an extended annual wellness assessment, a written personal health plan, nutrition and fitness coaching, and travel medicine. It does not pay for access to your doctor or for any service your plan already covers.
 
 Membership is not health insurance. Visits and services may still be billed to your insurance plan. Services your plan does not cover are your responsibility.
 
@@ -38,7 +38,9 @@ export const conciergeDemoPractice: Practice = {
   carriers: ['Aetna', 'Blue Cross Blue Shield', 'Cigna', 'UnitedHealthcare', 'Medicare'], selfPay: true,
   referralServices: [], formsVersion: 'demo-1',
   scheduling: {
-    specialties: [{ id: 'hl-demo-concierge', emrId: '1', name: 'Concierge Medicine', visible: true, services }],
+    // Concierge is how the practice is paid, not a specialty: the specialty is the clinical one, and membership is the
+    // Billing setting (Michael Isaacs, Dec 18).
+    specialties: [{ id: 'hl-demo-concierge', emrId: '1', name: 'Internal Medicine', visible: true, services }],
     doctors: doctors.map((d, i) => ({ id: doctorIds[i], emrId: d.emrId, name: d.name, specialtyIds: ['hl-demo-concierge'], serviceIds: services.map(s => s.id), visible: true, practiceNewPatients: true, emrNewPatientEligibility: 'allowed' as const })),
   },
   options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89', telehealthUrl: 'https://video.example.com/harborlight-demo', membershipPlans: sampleMembershipPlans },
