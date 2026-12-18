@@ -1,8 +1,14 @@
 # VC Concierge
 
-VC Concierge is BAMS Technology's booking and patient-request app for small concierge practices: practices that charge a membership fee and may also bill insurance for visits (hybrid). It started from VisitConnect (alexzilberberg-bams/EMR-Solution-1, `main` at 8bc85ae) and is now a separate product with its own repository and its own hosted demo.
+VC Concierge is BAMS Technology's booking and patient-request app for small practices. Membership (hybrid concierge, full concierge or direct primary care) is a billing setting, not a specialty, so the same app serves a conventional insurance practice too.
+
+Positioning line being tested with pilots: "Give your front desk its time back: every booking and every patient request handled, set up around your specialty." It started from VisitConnect (alexzilberberg-bams/EMR-Solution-1, `main` at 8bc85ae) and is now a separate product with its own repository and its own hosted demo.
 
 Shared fixes from VisitConnect can be brought over with `git format-patch` in EMR-Solution-1 and `git am -p2` here, because VisitConnect keeps the app under `thin/` and this repository keeps it at the root.
+
+## Members keep their direct line
+
+In Practice setup, a membership practice can add a member direct line. Patients see it beside Ask the front desk and Ask your doctor, so the request form is one more way in and never stands between a member and the practice.
 
 ## Every request handled
 
