@@ -57,6 +57,7 @@ jobs:
           node --experimental-strip-types tests/options-smoke.mjs
           node --experimental-strip-types tests/visit-smoke.mjs
           node --experimental-strip-types tests/membership-smoke.mjs
+          node --experimental-strip-types tests/tracking-smoke.mjs
       - name: Compiled staff access boundary
         env:
           PRODUCTION_TEST_ORIGIN: http://127.0.0.1:4174

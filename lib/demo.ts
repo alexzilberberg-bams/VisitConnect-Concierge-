@@ -1,3 +1,4 @@
+import type { Owner, PatientUpdate } from './request-tracking.ts';
 import { defaultSchedulingConfig, getEligibleDoctors, normalizeSchedulingConfig, type SchedulingConfig } from './scheduling.ts';
 
 import { isVisitKind, visitKindOf } from './visit-kinds.ts';
@@ -186,7 +187,7 @@ export function createHandoff(p: Practice, d: Intake, now = new Date(), availabl
 export type StaffNote = { id: string; text: string; actorId: string; actor: string; createdAt: string };
 // Instant booking: the slot is held in VC Concierge at submission; the EHR write, when connected, is recorded here.
 export type BookingRecord = { mode: 'instant'; slotId: string; bookedAt: string; emr: { status: 'not-connected' | 'booked' | 'needs-staff'; appointmentId?: string; patientId?: string; matched?: boolean; vendor?: 'athena' | 'fhir'; reason?: string } };
-export type Handoff = ReturnType<typeof createHandoff> & { staffNotes?: StaffNote[]; workflowVersion?: number; booking?: BookingRecord; eligibility?: EligibilityResult; membershipCheck?: MembershipCheck; reviewRequestedAt?: string; reviewRequestedBy?: string };
+export type Handoff = ReturnType<typeof createHandoff> & { owner?: Owner | null; patientUpdate?: PatientUpdate | null; dueAt?: string; completedAt?: string | null; staffNotes?: StaffNote[]; workflowVersion?: number; booking?: BookingRecord; eligibility?: EligibilityResult; membershipCheck?: MembershipCheck; reviewRequestedAt?: string; reviewRequestedBy?: string };
 
 // A signature belongs to the details and language the patient just reviewed.
 export function changeIntake(previous: Intake, patch: Partial<Intake>): Intake {
