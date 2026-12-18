@@ -11,6 +11,7 @@ import { logAccess } from '../../../lib/server/access-log';
 import { logError } from '../../../lib/server/log';
 import { athenaProblem, athenaSecretsPresent, availableSlots, liveScheduling, slotKey } from '../../../lib/server/scheduling-source';
 import type { BookingRecord } from '../../../lib/demo';
+import { dueAtFor, patientView, readOwnerChange, readPatientUpdate } from '../../../lib/request-tracking';
 
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -24,7 +25,13 @@ function audit(db: D1DatabaseLike, id: string, actor: string, action: string, de
 }
 const changed = (results: unknown[]) => (results[0] as { meta?: { changes?: number } })?.meta?.changes === 1;
 // The onboarding link's token is stored only as a hash and never shown to staff.
-const withoutSecrets = ({ onboardingTokenHash: _hash, ...record }: Record<string, unknown>) => record;
+const withoutSecrets = ({ onboardingTokenHash: _hash, statusTokenHash: _status, ...record }: Record<string, unknown>) => record;
+// The patient's tracking link (request ID + token) is stored only as a hash too. A repeated receipt gets a fresh token.
+async function statusToken(db: D1DatabaseLike, id: string): Promise<string> {
+  const token = newToken();
+  await db.prepare("UPDATE intake_requests SET data_json = json_set(data_json, '$.statusTokenHash', ?) WHERE id = ? AND tenant_id = ?").bind(tokenHash(token), id, TENANT_ID).run();
+  return token;
+}
 // A booked appointment whose onboarding is still open gets a fresh link token on each confirmed receipt.
 async function onboardingToken(db: D1DatabaseLike, id: string): Promise<string> {
   const token = newToken();
@@ -57,7 +64,7 @@ async function savedReceipt(db: D1DatabaseLike, d: Intake): Promise<Response | n
   const previous = relevantIntake(saved);
   const incoming = relevantIntake(d);
   if (Object.keys(emptyIntake()).some(k => previous[k as keyof Intake] !== incoming[k as keyof Intake])) return json({ errors: ['duplicateError'] }, 409);
-  return json({ requestId: saved.id, status: saved.status, writeMode: 'disabled', booked: saved.booking?.mode === 'instant', onboarding: saved.onboarding, ...(saved.onboarding === 'pending' ? { onboardingToken: await onboardingToken(db, saved.id) } : {}) });
+  return json({ requestId: saved.id, status: saved.status, writeMode: 'disabled', booked: saved.booking?.mode === 'instant', onboarding: saved.onboarding, statusToken: await statusToken(db, saved.id), ...(saved.onboarding === 'pending' ? { onboardingToken: await onboardingToken(db, saved.id) } : {}) });
 }
 export async function GET(request: Request) {
   const db = getDatabase();
@@ -103,7 +110,7 @@ export async function POST(request: Request) {
   if (!db) return json({ error: 'Storage unavailable. Nothing was submitted.' }, 503);
   try {
     // Patient-facing operations are anonymous, so they are limited per address and (for submissions) overall.
-    if (body.operation === 'availability' || body.operation === 'submit') {
+    if (body.operation === 'availability' || body.operation === 'submit' || body.operation === 'track') {
       await sweepLimits(db);
       const ip = clientKey(request, import.meta.env.DEV), rule = body.operation === 'submit' ? LIMITS.submitPerIp : LIMITS.availabilityPerIp;
       if (ip && await overLimit(db, `${TENANT_ID}:${body.operation}:${ip}`, rule.limit, rule.windowMs)) return tooMany(rule.windowMs / 1000);
@@ -147,6 +154,9 @@ export async function POST(request: Request) {
       const record = instant ? { ...handoff, booking: { mode: 'instant', slotId: handoff.slotId, bookedAt: handoff.createdAt, emr: { status: live ? 'needs-staff' : 'not-connected', ...(live ? (live.vendor === 'athena' ? { vendor: 'athena' as const, reason: 'Waiting for staff to book it in athenahealth (use the Book in athenahealth button).' } : { reason: 'EHR booking in progress.' }) : {}) } } satisfies BookingRecord } : handoff;
       const token = handoff.onboarding === 'pending' ? newToken() : '';
       if (token) Object.assign(record, { onboardingTokenHash: tokenHash(token) });
+      // Every request has a due time and a private tracking link for the patient.
+      const trackToken = newToken();
+      Object.assign(record, { dueAt: dueAtFor(record.action, record.createdAt), statusTokenHash: tokenHash(trackToken) });
       const statements = [
         db.prepare("INSERT INTO intake_requests (id, tenant_id, data_json, status, priority, assignee, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE COALESCE((SELECT json_extract(profile_json, '$.revision') FROM tenant_state WHERE tenant_id = ?), ?) = ? ON CONFLICT(id) DO NOTHING").bind(record.id, TENANT_ID, JSON.stringify(record), 'pending', 'routine', record.assignee, record.createdAt, record.createdAt, TENANT_ID, p.revision, p.revision),
         audit(db, `audit-${record.id}`, 'Patient', instant ? 'Appointment booked (instant booking)' : 'Request submitted', `${record.id} · ${record.action} · identity requires staff verification · ${instant ? (live ? 'EHR booking attempted' : 'held in VC Concierge; EHR not connected') : 'EMR writes disabled'}`, record.createdAt, null),
@@ -174,7 +184,7 @@ export async function POST(request: Request) {
           audit(db, `audit-emr-${record.id}`, 'VC Concierge', emr.status === 'booked' ? 'Appointment written to EHR' : 'EHR booking needs staff', `${record.id} · ${emr.status === 'booked' ? emr.appointmentId : emr.reason}`, now, 'system'),
         ]);
       }
-      return json({ requestId: record.id, status: 'pending', writeMode: 'disabled', booked: instant, onboarding: handoff.onboarding, ...(token ? { onboardingToken: token } : {}) }, 201);
+      return json({ requestId: record.id, status: 'pending', writeMode: 'disabled', booked: instant, onboarding: handoff.onboarding, statusToken: trackToken, ...(token ? { onboardingToken: token } : {}) }, 201);
     }
     // Onboarding after booking: the patient's link (request ID + token) opens coverage, questionnaires and consent.
     if (body.operation === 'onboardingStart' || body.operation === 'onboard') {
@@ -195,6 +205,35 @@ export async function POST(request: Request) {
       ]);
       if (!changed(results)) return json({ errors: ['onboardingLinkError'] }, 409);
       return json({ onboarding: 'complete', requestId: saved.id });
+    }
+    // The patient's tracking page: request ID + private token, rate-limited like availability. Shows status only.
+    if (body.operation === 'track') {
+      if (typeof body.requestId !== 'string' || !/^thin-[a-zA-Z0-9-]{16,80}$/.test(body.requestId) || typeof body.token !== 'string' || !/^[a-f0-9]{64}$/.test(body.token)) return json({ errors: ['trackingLinkError'] }, 404);
+      const row = await db.prepare('SELECT data_json AS data FROM intake_requests WHERE id = ? AND tenant_id = ?').bind(body.requestId, TENANT_ID).first<{ data: string }>();
+      const saved = row ? JSON.parse(row.data) : null;
+      if (!saved || !saved.statusTokenHash || saved.statusTokenHash !== tokenHash(body.token)) return json({ errors: ['trackingLinkError'] }, 404);
+      return json({ request: patientView({ ...saved, practiceName: p.name }), frontDeskPhone: p.frontDeskPhone || '' });
+    }
+    // Owner and the patient-visible update. Changing them sends nothing to the patient and writes nothing to the EMR.
+    if (body.operation === 'handle') {
+      const user = await staff(db, request, 'change-status');
+      if (!user) return json({ error: 'Staff access required.' }, 403);
+      if (typeof body.id !== 'string' || !/^thin-[a-zA-Z0-9-]{16,80}$/.test(body.id)) return json({ error: 'Invalid request reference.' }, 400);
+      const owner = body.owner === undefined ? undefined : readOwnerChange(body.owner);
+      const update = body.patientUpdate === undefined ? undefined : readPatientUpdate(body.patientUpdate);
+      if (owner === null) return json({ error: 'Choose to take the request or hand it back to the team.' }, 422);
+      if (update === null) return json({ error: 'Keep the patient update to 280 characters.' }, 422);
+      if (owner === undefined && update === undefined) return json({ error: 'Nothing to change.' }, 422);
+      const now = new Date().toISOString();
+      const sets: string[] = []; const values: unknown[] = []; const done: string[] = [];
+      if (owner !== undefined) { sets.push("'$.owner'", 'json(?)'); values.push(owner === 'me' ? JSON.stringify({ id: user.id, name: user.name, at: now }) : 'null'); done.push(owner === 'me' ? `owner ${user.name}` : 'owner cleared'); }
+      if (update !== undefined) { sets.push("'$.patientUpdate'", 'json(?)'); values.push(update ? JSON.stringify({ text: update, at: now, by: user.name }) : 'null'); done.push(update ? 'patient update posted' : 'patient update cleared'); }
+      const results = await db.batch([
+        db.prepare(`UPDATE intake_requests SET data_json = json_set(data_json, ${sets.join(', ')}), updated_at = ? WHERE id = ? AND tenant_id = ?`).bind(...values, now, body.id, TENANT_ID),
+        audit(db, `audit-${crypto.randomUUID()}`, user.name, 'Request handling updated', `${body.id} · ${done.join(' · ')} · no message sent or EMR write`, now, user.id),
+      ]);
+      if (!changed(results)) return json({ error: 'Request not found.' }, 404);
+      return await staffReceipt(db, body.id, user);
     }
     if (body.operation === 'publish') {
       const user = await staff(db, request, 'publish');
@@ -237,7 +276,7 @@ export async function POST(request: Request) {
       if (!['pending', 'in-review', 'completed'].includes(body.status) || !['pending', 'in-review', 'completed'].includes(body.expectedStatus) || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0 || typeof body.id !== 'string') return json({ error: 'Invalid status or request version. Refresh the queue.' }, 422);
       const now = new Date().toISOString();
       const results = await db.batch([
-        db.prepare("UPDATE intake_requests SET status = ?, data_json = json_set(data_json, '$.status', ?, '$.workflowVersion', COALESCE(json_extract(data_json, '$.workflowVersion'), 0) + 1), updated_at = ? WHERE id = ? AND tenant_id = ? AND status = ? AND status != ? AND COALESCE(json_extract(data_json, '$.workflowVersion'), 0) = ?").bind(body.status, body.status, now, body.id, TENANT_ID, body.expectedStatus, body.status, body.expectedVersion),
+        db.prepare("UPDATE intake_requests SET status = ?, data_json = json_set(data_json, '$.status', ?, '$.workflowVersion', COALESCE(json_extract(data_json, '$.workflowVersion'), 0) + 1, '$.completedAt', CASE WHEN ? = 'completed' THEN ? ELSE NULL END), updated_at = ? WHERE id = ? AND tenant_id = ? AND status = ? AND status != ? AND COALESCE(json_extract(data_json, '$.workflowVersion'), 0) = ?").bind(body.status, body.status, body.status, now, now, body.id, TENANT_ID, body.expectedStatus, body.status, body.expectedVersion),
         audit(db, `audit-${crypto.randomUUID()}`, user.name, 'Staff status updated', `${body.id} · ${body.status} · no EMR write`, now, user.id),
       ]);
       if (!changed(results)) {
