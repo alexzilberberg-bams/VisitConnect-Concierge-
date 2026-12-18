@@ -9,7 +9,14 @@
 //    never the patient's name, date of birth, contact details or anything clinical.
 
 export type MembershipInterval = 'month' | 'year';
-export type MembershipPlan = { id: string; name: string; monthlyCents: number; annualCents: number };
+// covers: what the fee pays for, in the practice's words. For a practice that also bills insurance, this should be
+// services its payers don't already cover (Michael Isaacs, Dec 18: some payers count access itself as covered).
+export type MembershipPlan = { id: string; name: string; monthlyCents: number; annualCents: number; covers?: string };
+export const MAX_PLAN_COVERS = 300;
+// Words that describe access rather than a separate service. Some payers (Independence Blue Cross, for example) count
+// 24/7 phone access as a covered service, so a fee that pays for access may not be allowed for in-network practices.
+const ACCESS_WORDS = /\b(24\s*\/\s*7|24 hours|after[- ]hours|same[- ]day|next[- ]day|direct (access|line|messag\w*|phone)|cell ?phone|text (your|the) doctor|phone access|access to (your|the) doctor|priority (access|scheduling|appointments?)|no wait|shorter wait)/i;
+export const mentionsAccess = (text: string | undefined) => !!text && ACCESS_WORDS.test(text);
 export type MembershipStatus = 'pending' | 'active' | 'past-due' | 'lapsed' | 'cancelled';
 export type MembershipProvider = 'demo' | 'stripe';
 export type MembershipRecord = {
@@ -29,9 +36,9 @@ export const RETRY_HOURS = 24; // past-due renewals are retried at most once a d
 export const membershipStatusLabel: Record<MembershipStatus, string> = { pending: 'Waiting for first payment', active: 'Active', 'past-due': 'Payment past due', lapsed: 'Lapsed', cancelled: 'Cancelled' };
 
 export const sampleMembershipPlans: MembershipPlan[] = [
-  { id: 'individual', name: 'Individual', monthlyCents: 20_000, annualCents: 200_000 },
-  { id: 'couple', name: 'Couple', monthlyCents: 35_000, annualCents: 350_000 },
-  { id: 'family', name: 'Family', monthlyCents: 45_000, annualCents: 450_000 },
+  { id: 'individual', name: 'Individual', monthlyCents: 20_000, annualCents: 200_000, covers: 'Extended annual wellness assessment beyond what insurance pays for, a written personal health plan, nutrition and fitness coaching, travel medicine.' },
+  { id: 'couple', name: 'Couple', monthlyCents: 35_000, annualCents: 350_000, covers: 'The Individual services for two people.' },
+  { id: 'family', name: 'Family', monthlyCents: 45_000, annualCents: 450_000, covers: 'The Individual services for up to four people in one household.' },
 ];
 
 const PLAN_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -46,7 +53,9 @@ export function readMembershipPlans(value: unknown): MembershipPlan[] {
     const id = typeof p.id === 'string' && p.id ? p.id : planIdFor(name);
     if (!name || name.length > 60 || !PLAN_ID.test(id)) throw new Error('Give each membership plan a name under 60 characters.');
     if (!cents(p.monthlyCents) || !cents(p.annualCents) || (!p.monthlyCents && !p.annualCents)) throw new Error(`Set a monthly or annual price for ${name} from $1 to $50,000.`);
-    return { id, name, monthlyCents: p.monthlyCents as number, annualCents: p.annualCents as number };
+    const covers = p.covers === undefined ? '' : typeof p.covers === 'string' ? p.covers.replace(/\s+/g, ' ').trim() : null;
+    if (covers === null || covers.length > MAX_PLAN_COVERS) throw new Error(`Describe what ${name} covers in ${MAX_PLAN_COVERS} characters or fewer.`);
+    return { id, name, monthlyCents: p.monthlyCents as number, annualCents: p.annualCents as number, ...(covers ? { covers } : {}) };
   });
   if (new Set(plans.map(p => p.id)).size !== plans.length) throw new Error('Each membership plan needs a different name.');
   return plans;
