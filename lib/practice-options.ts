@@ -38,10 +38,10 @@ export function brandPalette(hex: string): { brand: string; dark: string; soft: 
   return { brand, dark: mix(brand, 0, 0.18), soft: mix(brand, 1, 0.92) };
 }
 export const billingModels: readonly BillingModel[] = ['hybrid', 'membership', 'insurance'];
-export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; brandColor: string; logoDataUrl: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean; telehealthUrl: string; membershipPlans: MembershipPlan[] };
+export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; brandColor: string; logoDataUrl: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean; telehealthUrl: string; membershipPlans: MembershipPlan[]; memberLine: string };
 // athenaScheduling: read each doctor's open times from athenahealth (sandbox for now). athenaBooking: also book
 // them back into athenahealth and match or create the patient's chart. Both are off by default.
-export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', brandColor: '', logoDataUrl: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false, telehealthUrl: '', membershipPlans: [] };
+export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', brandColor: '', logoDataUrl: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false, telehealthUrl: '', membershipPlans: [], memberLine: '' };
 
 const reviewHosts = ['g.page', 'www.google.com', 'google.com', 'search.google.com', 'maps.google.com', 'maps.app.goo.gl', 'g.co'];
 // Only Google review destinations are accepted, so a published practice cannot send patients to an arbitrary site.
@@ -86,9 +86,12 @@ export function readPracticeOptions(input: unknown, previous: Partial<PracticeOp
   if (typeof telehealthUrl !== 'string' || !validTelehealthUrl(telehealthUrl.trim())) throw new Error(`Enter the video visit link as an https:// address under ${MAX_TELEHEALTH_URL} characters.`);
   // Membership tiers and prices billed by VC Concierge (lib/membership-billing.ts).
   const membershipPlans = readMembershipPlans(p.membershipPlans === undefined ? base.membershipPlans : p.membershipPlans);
+  // Members' direct phone or text line, shown beside the request buttons so the form never replaces direct access.
+  const memberLine = p.memberLine === undefined ? (base.memberLine ?? '') : p.memberLine;
+  if (typeof memberLine !== 'string' || (memberLine.trim() && !/^\+?\d{10,15}$/.test(memberLine.replace(/[\s().-]/g, '')))) throw new Error('Enter a valid member direct line, including area code, or leave it blank.');
   const athenaScheduling = bool('athenaScheduling');
   if (athenaScheduling && !athenaDepartmentId.trim()) throw new Error('Enter the athenahealth department ID to turn on athenahealth scheduling.');
-  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), brandColor: brandColor.trim().toLowerCase(), logoDataUrl, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking'), telehealthUrl: telehealthUrl.trim(), membershipPlans: billingModel === 'insurance' ? [] : membershipPlans };
+  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), brandColor: brandColor.trim().toLowerCase(), logoDataUrl, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking'), telehealthUrl: telehealthUrl.trim(), membershipPlans: billingModel === 'insurance' ? [] : membershipPlans, memberLine: billingModel === 'insurance' ? '' : memberLine.trim() };
 }
 
 // Payments ---------------------------------------------------------------

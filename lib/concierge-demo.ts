@@ -43,6 +43,6 @@ export const conciergeDemoPractice: Practice = {
     specialties: [{ id: 'hl-demo-concierge', emrId: '1', name: 'Internal Medicine', visible: true, services }],
     doctors: doctors.map((d, i) => ({ id: doctorIds[i], emrId: d.emrId, name: d.name, specialtyIds: ['hl-demo-concierge'], serviceIds: services.map(s => s.id), visible: true, practiceNewPatients: true, emrNewPatientEligibility: 'allowed' as const })),
   },
-  options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89', telehealthUrl: 'https://video.example.com/harborlight-demo', membershipPlans: sampleMembershipPlans },
+  options: { ...defaultPracticeOptions, billingModel: 'hybrid', specialtyTemplate: 'concierge', membershipAgreement: sampleMembershipAgreement, familyBooking: true, paymentsEnabled: true, eligibilityChecks: true, brandColor: '#1d4e89', telehealthUrl: 'https://video.example.com/harborlight-demo', membershipPlans: sampleMembershipPlans, memberLine: '(561) 555-0199' },
 };
 export const practiceIdentity = { address: '200 Harborlight Way, Suite 300 · Boca Raton, FL 33432 (fictional)' };
