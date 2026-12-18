@@ -11,7 +11,8 @@ Every patient request (appointment, refill, referral, records, front-desk or doc
 - **Due time** by request type (appointments and front-desk questions 24 hours, doctor questions and refills 48, referrals 72, records 120; calendar hours in the demo). See `lib/request-tracking.ts`.
 - **Owner:** staff take a request or hand it back to the team. The queue filters by Mine, No owner and Overdue, and shows how long each request has left.
 - **Patient status page:** the receipt gives a private link (`/track#<request id>.<token>`, the token is stored only as a hash). It shows Received, Being handled or Done, who is handling it (first name and team), when it's expected and the practice's latest update, in all five languages. Nothing clinical and no staff notes.
-- **Results:** share of requests closed by their due time, average time to close, open overdue requests and open requests with no owner.
+- **Lost links:** staff can make a new status link from the request and give it to the patient themselves; the old link stops working.
+- **Results:** share of requests closed by their due time, average time to close, open overdue requests, open requests with no owner, and how many times patients checked their status page (questions the front desk didn't have to answer by phone).
 
 Nothing is texted or emailed to the patient, and nothing is written to the EMR.
 

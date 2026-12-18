@@ -56,4 +56,12 @@ tracked = await call('track', { requestId: id, token }, 200, false);
 assert.equal(tracked.request.stage, 'done');
 saved = await call('handle', { id, owner: 'none' });
 assert.equal(saved.request.owner, null);
+// Staff can replace a lost link; the old one stops working. Status checks are counted.
+await call('statusLink', { id }, 403, false);
+const replaced = await call('statusLink', { id });
+assert.match(replaced.statusToken, /^[a-f0-9]{64}$/);
+await call('track', { requestId: id, token }, 404, false);
+await call('track', { requestId: id, token: replaced.statusToken }, 200, false);
+const results = await (await fetch(`${origin}/api/results?days=7`, { headers: { cookie: login.cookie } })).json();
+assert.ok(results.handled.statusChecks >= 4, JSON.stringify(results.handled));
 console.log('tracking smoke ok');

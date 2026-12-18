@@ -212,6 +212,8 @@ export async function POST(request: Request) {
       const row = await db.prepare('SELECT data_json AS data FROM intake_requests WHERE id = ? AND tenant_id = ?').bind(body.requestId, TENANT_ID).first<{ data: string }>();
       const saved = row ? JSON.parse(row.data) : null;
       if (!saved || !saved.statusTokenHash || saved.statusTokenHash !== tokenHash(body.token)) return json({ errors: ['trackingLinkError'] }, 404);
+      // Each check is a question the front desk didn't have to answer by phone (counted for Results).
+      await db.prepare("UPDATE intake_requests SET data_json = json_set(data_json, '$.statusViews', COALESCE(json_extract(data_json, '$.statusViews'), 0) + 1) WHERE id = ? AND tenant_id = ? AND json_extract(data_json, '$.statusTokenHash') = ?").bind(body.requestId, TENANT_ID, saved.statusTokenHash).run();
       return json({ request: patientView({ ...saved, practiceName: p.name }), frontDeskPhone: p.frontDeskPhone || '' });
     }
     // Owner and the patient-visible update. Changing them sends nothing to the patient and writes nothing to the EMR.
@@ -234,6 +236,19 @@ export async function POST(request: Request) {
       ]);
       if (!changed(results)) return json({ error: 'Request not found.' }, 404);
       return await staffReceipt(db, body.id, user);
+    }
+    // A fresh status link for a patient who lost theirs (or called in). Staff pass it on themselves; the old link stops working.
+    if (body.operation === 'statusLink') {
+      const user = await staff(db, request, 'change-status');
+      if (!user) return json({ error: 'Staff access required.' }, 403);
+      if (typeof body.id !== 'string' || !/^thin-[a-zA-Z0-9-]{16,80}$/.test(body.id)) return json({ error: 'Invalid request reference.' }, 400);
+      const token = newToken(), now = new Date().toISOString();
+      const results = await db.batch([
+        db.prepare("UPDATE intake_requests SET data_json = json_set(data_json, '$.statusTokenHash', ?), updated_at = ? WHERE id = ? AND tenant_id = ?").bind(tokenHash(token), now, body.id, TENANT_ID),
+        audit(db, `audit-${crypto.randomUUID()}`, user.name, 'Patient status link replaced', `${body.id} · previous link no longer works · nothing sent`, now, user.id),
+      ]);
+      if (!changed(results)) return json({ error: 'Request not found.' }, 404);
+      return json({ requestId: body.id, statusToken: token });
     }
     if (body.operation === 'publish') {
       const user = await staff(db, request, 'publish');
