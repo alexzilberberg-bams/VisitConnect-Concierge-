@@ -11,6 +11,10 @@ import { logAccess } from '../../../lib/server/access-log';
 import { logError } from '../../../lib/server/log';
 import { athenaProblem, athenaSecretsPresent, availableSlots, liveScheduling, slotKey } from '../../../lib/server/scheduling-source';
 import type { BookingRecord } from '../../../lib/demo';
+import { checkInTextPlanned, textsAfterBooking, textsEnabled } from '../../../lib/server/text-messages';
+import { e164 } from '../../../lib/text-messages';
+import { requestForPatientLink } from '../../../lib/server/patient-link';
+import { checkInState, verifiedCheckInOn } from '../../../lib/check-in';
 import { dueAtFor, patientView, readOwnerChange, readPatientUpdate } from '../../../lib/request-tracking';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +29,7 @@ function audit(db: D1DatabaseLike, id: string, actor: string, action: string, de
 }
 const changed = (results: unknown[]) => (results[0] as { meta?: { changes?: number } })?.meta?.changes === 1;
 // The onboarding link's token is stored only as a hash and never shown to staff.
-const withoutSecrets = ({ onboardingTokenHash: _hash, statusTokenHash: _status, ...record }: Record<string, unknown>) => record;
+const withoutSecrets = ({ onboardingTokenHash: _hash, textLinks: _links, statusTokenHash: _status, ...record }: Record<string, unknown>) => record;
 // The patient's tracking link (request ID + token) is stored only as a hash too. A repeated receipt gets a fresh token.
 async function statusToken(db: D1DatabaseLike, id: string): Promise<string> {
   const token = newToken();
@@ -37,12 +41,6 @@ async function onboardingToken(db: D1DatabaseLike, id: string): Promise<string> 
   const token = newToken();
   await db.prepare("UPDATE intake_requests SET data_json = json_set(data_json, '$.onboardingTokenHash', ?) WHERE id = ? AND tenant_id = ? AND json_extract(data_json, '$.onboarding') = 'pending'").bind(tokenHash(token), id, TENANT_ID).run();
   return token;
-}
-async function bookedForOnboarding(db: D1DatabaseLike, requestId: unknown, token: unknown) {
-  if (typeof requestId !== 'string' || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const row = await db.prepare('SELECT data_json AS data FROM intake_requests WHERE id = ? AND tenant_id = ?').bind(requestId, TENANT_ID).first<{ data: string }>();
-  const saved = row ? JSON.parse(row.data) : null;
-  return saved && saved.onboardingTokenHash === tokenHash(token) ? saved : null;
 }
 async function staffReceipt(db: D1DatabaseLike, id: string, user?: { role: string; permissions?: string[] }) {
   const [saved, events, counts] = await Promise.all([
@@ -154,6 +152,8 @@ export async function POST(request: Request) {
       const record = instant ? { ...handoff, booking: { mode: 'instant', slotId: handoff.slotId, bookedAt: handoff.createdAt, emr: { status: live ? 'needs-staff' : 'not-connected', ...(live ? (live.vendor === 'athena' ? { vendor: 'athena' as const, reason: 'Waiting for staff to book it in athenahealth (use the Book in athenahealth button).' } : { reason: 'EHR booking in progress.' }) : {}) } } satisfies BookingRecord } : handoff;
       const token = handoff.onboarding === 'pending' ? newToken() : '';
       if (token) Object.assign(record, { onboardingTokenHash: tokenHash(token) });
+      // Texts (forms link, reminder) only with the patient's agreement, given on the review step.
+      if (body.textConsent === true && textsEnabled(p) && record.action === 'schedule' && e164(record.phone)) Object.assign(record, { textConsentAt: record.createdAt });
       // Every request has a due time and a private tracking link for the patient.
       const trackToken = newToken();
       Object.assign(record, { dueAt: dueAtFor(record.action, record.createdAt), statusTokenHash: tokenHash(trackToken) });
@@ -184,23 +184,25 @@ export async function POST(request: Request) {
           audit(db, `audit-emr-${record.id}`, 'VC Concierge', emr.status === 'booked' ? 'Appointment written to EHR' : 'EHR booking needs staff', `${record.id} · ${emr.status === 'booked' ? emr.appointmentId : emr.reason}`, now, 'system'),
         ]);
       }
-      return json({ requestId: record.id, status: 'pending', writeMode: 'disabled', booked: instant, onboarding: handoff.onboarding, statusToken: trackToken, ...(token ? { onboardingToken: token } : {}) }, 201);
+      const texts = await textsAfterBooking(db, p, record as Parameters<typeof textsAfterBooking>[2], new URL(request.url).origin);
+      return json({ requestId: record.id, status: 'pending', writeMode: 'disabled', booked: instant, onboarding: handoff.onboarding, statusToken: trackToken, ...(token ? { onboardingToken: token } : {}), texts }, 201);
     }
     // Onboarding after booking: the patient's link (request ID + token) opens coverage, questionnaires and consent.
     if (body.operation === 'onboardingStart' || body.operation === 'onboard') {
-      const saved = await bookedForOnboarding(db, body.requestId, body.token);
+      const saved = await requestForPatientLink(db, body.requestId, body.token);
       if (!saved) return json({ errors: ['onboardingLinkError'] }, 404);
-      if (body.operation === 'onboardingStart') return json({ onboarding: saved.onboarding, booking: { language: saved.language, kind: saved.kind, bookingFor: saved.bookingFor, name: saved.name, contactName: saved.contactName, specialtyId: saved.specialtyId, serviceId: saved.serviceId, doctorId: saved.doctorId, slotId: saved.slotId, appointment: saved.appointment } });
+      if (body.operation === 'onboardingStart') return json({ onboarding: saved.onboarding, ...(verifiedCheckInOn(p) ? { checkIn: checkInState(saved), checkInText: checkInTextPlanned(p, saved) } : {}), booking: { language: saved.language, kind: saved.kind, bookingFor: saved.bookingFor, name: saved.name, contactName: saved.contactName, specialtyId: saved.specialtyId, serviceId: saved.serviceId, doctorId: saved.doctorId, slotId: saved.slotId, appointment: saved.appointment } });
       if (saved.onboarding !== 'pending') return json({ onboarding: saved.onboarding });
       const patch = body.onboarding && typeof body.onboarding === 'object' ? Object.fromEntries([...onboardingFields, 'formsVersion'].map(k => [k, body.onboarding[k]])) as Partial<Intake> : {};
       const errors = onboardingErrors(p, saved as Intake, patch);
       if (errors.length) return json({ errors }, 422);
       const now = new Date().toISOString();
       const done = relevantIntake({ ...saved, ...patch, action: 'schedule' } as Intake);
-      const completed = { ...saved, ...Object.fromEntries([...onboardingFields, 'carrier', 'memberId', 'referral', 'formsVersion'].map(k => [k, done[k as keyof Intake]])), onboarding: 'complete', onboardingCompletedAt: now, signatureAt: now, coverageStatus: coverageStatusOf(done), membershipStatus: membershipStatusOf(done), membershipAgreement: agreementRecord(p, done, now) };
+      const { presentedTokenHash, ...stored } = saved;
+      const completed = { ...stored, ...Object.fromEntries([...onboardingFields, 'carrier', 'memberId', 'referral', 'formsVersion'].map(k => [k, done[k as keyof Intake]])), onboarding: 'complete', onboardingCompletedAt: now, signatureAt: now, coverageStatus: coverageStatusOf(done), membershipStatus: membershipStatusOf(done), membershipAgreement: agreementRecord(p, done, now) };
       // The link keeps working afterwards, but only to show that onboarding is complete.
       const results = await db.batch([
-        db.prepare("UPDATE intake_requests SET data_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND json_extract(data_json, '$.onboarding') = 'pending' AND json_extract(data_json, '$.onboardingTokenHash') = ?").bind(JSON.stringify(completed), now, saved.id, TENANT_ID, saved.onboardingTokenHash),
+        db.prepare("UPDATE intake_requests SET data_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND json_extract(data_json, '$.onboarding') = 'pending' AND (json_extract(data_json, '$.onboardingTokenHash') = ? OR instr(COALESCE(json_extract(data_json, '$.textLinks'), ''), ?) > 0)").bind(JSON.stringify(completed), now, saved.id, TENANT_ID, presentedTokenHash, presentedTokenHash),
         audit(db, `audit-onboarding-${saved.id}`, 'Patient', 'Onboarding completed', `${saved.id} · coverage, questionnaires and consent added after booking`, now, null),
       ]);
       if (!changed(results)) return json({ errors: ['onboardingLinkError'] }, 409);

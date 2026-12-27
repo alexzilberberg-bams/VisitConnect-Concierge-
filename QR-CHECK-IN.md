@@ -8,6 +8,8 @@ The `/pass#token` mobile screen shows a QR and appointment time without patient 
 
 This is fictional-data demonstration software. Staff confirmation is not an EMR booking, arrival does not update an EMR, and external forms are not synchronized. The site remains owner-private, so recipients need authorized site access to open a mobile link. Saved QR images work offline. Email opens a draft for a human to send; there is no automatic email or SMS service configured. Production delivery, patient access, office timezone policy, and EMR synchronization require separate integration.
 
+If the practice turns on check-in before the QR code (off by default), the patient confirms their details from a check-in link at `/verify` and that issues the pass. See "Check-in before the QR code" in `README.md`.
+
 Validation: `npm run test:demo`, `npx tsc --noEmit`, `npm run build`, and local `tests/http-smoke.mjs` (which runs QR authorization, token replacement/revocation, response privacy, concurrent arrival, and replay checks).
 
 ## Telehealth and house calls

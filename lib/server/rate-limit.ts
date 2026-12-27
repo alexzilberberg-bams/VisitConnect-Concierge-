@@ -38,6 +38,8 @@ export const LIMITS = {
   submitPerIp: { limit: 20, windowMs: 3600_000 },
   submitGlobal: { limit: 1000, windowMs: 3600_000 },
   availabilityPerIp: { limit: 120, windowMs: 600_000 },
+  // Wrong answers to the identity question on one patient's check-in link.
+  checkInAnswers: { limit: 6, windowMs: 86_400_000 },
   loginPerIp: { limit: 20, windowMs: 900_000 },
   loginPerAccountAndIp: { limit: 5, windowMs: 900_000 },
   // High enough that one attacker cannot lock a user out, low enough to slow a distributed guessing run.

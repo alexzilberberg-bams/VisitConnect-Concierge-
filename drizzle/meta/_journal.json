@@ -85,6 +85,13 @@
       "when": 1797478955266,
       "tag": "0011_membership_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798394798533,
+      "tag": "0012_text_messages",
+      "breakpoints": true
     }
   ]
 }
