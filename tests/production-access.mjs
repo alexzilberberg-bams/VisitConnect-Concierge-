@@ -9,7 +9,7 @@ assert.equal(publicResponse.status, 200, 'Local database and public practice end
 assert.ok((await publicResponse.json()).practice);
 
 // Every response, including the root page, static assets' fallbacks and API routes, carries the security headers.
-for (const path of ['/', '/check-in', '/pass', '/api/demo']) {
+for (const path of ['/', '/check-in', '/pass', '/verify', '/api/demo']) {
   const response = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(10_000) });
   await response.arrayBuffer();
   assert.match(response.headers.get('strict-transport-security') || '', /max-age=\d{7,}/, `${path} needs HSTS`);

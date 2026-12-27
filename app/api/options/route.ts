@@ -5,6 +5,8 @@ import { liveScheduling } from '../../../lib/server/scheduling-source';
 import { bookRecordInAthena } from '../../../lib/staff-athena-booking';
 import { readBrowserJson, RequestBoundaryError } from '../../../lib/request-boundary';
 import type { Practice } from '../../../lib/demo';
+import { setOptOut, textFormsLink, textSummary } from '../../../lib/server/text-messages';
+import { e164 } from '../../../lib/text-messages';
 import { checkMembership, hintConfigured, hintMembershipAdapter, vcBillingMembershipAdapter, type ChainedMembershipAdapter } from '../../../lib/membership-adapters';
 import { membershipsForPhone } from '../../../lib/server/memberships';
 import { defaultPracticeOptions, demoEligibilityAdapter, demoMembershipAdapter, membershipInputFrom, type MembershipCheck, eligibilityInputFrom, parseAmountCents, reviewMessage, reviewRequestAllowed, stripeCheckoutForm, validPaymentDescription, type EligibilityResult, type PaymentRecord } from '../../../lib/practice-options';
@@ -91,7 +93,7 @@ export async function POST(request: Request) {
     const record = await requestRecord(db, b.requestId);
     if (!record) return json({ error: 'Request not found.' }, 404);
     const status = await passStatus(db, record.id);
-    if (viewOnly) return json({ options: { ...options, stripe: Boolean(stripeKey()), eligibilityAdapter: demoEligibilityAdapter.id }, payments: await paymentsFor(db, record.id), passStatus: status, reviewAllowed: reviewRequestAllowed(record, status, options.googleReviewUrl), reviewRequestedAt: record.reviewRequestedAt ?? null, eligibility: record.eligibility ?? null, membershipCheck: record.membershipCheck ?? null, booking: record.booking ?? null });
+    if (viewOnly) return json({ options: { ...options, stripe: Boolean(stripeKey()), eligibilityAdapter: demoEligibilityAdapter.id }, payments: await paymentsFor(db, record.id), passStatus: status, reviewAllowed: reviewRequestAllowed(record, status, options.googleReviewUrl), reviewRequestedAt: record.reviewRequestedAt ?? null, eligibility: record.eligibility ?? null, membershipCheck: record.membershipCheck ?? null, booking: record.booking ?? null, texts: record.action === 'schedule' && options.textMessages ? await textSummary(db, record) : null });
 
     if (b.operation === 'athena-book') {
       const emr = record.booking?.emr;
@@ -110,6 +112,25 @@ export async function POST(request: Request) {
         audit(db, user, result.status === 'booked' ? 'Appointment booked in athenahealth' : 'athenahealth booking needs staff', `${record.id} · ${result.status === 'booked' ? `appointment ${result.appointmentId}` : result.reason}`, now),
       ]);
       return json({ emr: next });
+    }
+    // Text messages: resend the forms link, or record that the patient asked (by phone or in person) to stop or restart texts.
+    if (b.operation === 'text-forms-link') {
+      if (!options.textMessages) return json({ error: 'Turn on text messages in Practice setup first.' }, 409);
+      if (record.action !== 'schedule' || record.onboarding !== 'pending') return json({ error: 'This patient has no forms left to finish.' }, 409);
+      if (!record.textConsentAt) return json({ error: 'The patient did not agree to text messages when booking.' }, 409);
+      const recent = await db.prepare("SELECT COUNT(*) AS count FROM text_messages WHERE tenant_id = ? AND request_id = ? AND kind = 'intake' AND created_at > ?").bind(TENANT_ID, record.id, new Date(Date.now() - 86_400_000).toISOString()).first<{ count: number }>();
+      if (Number(recent?.count) >= 3) return json({ error: 'The forms link was already texted 3 times today.' }, 429);
+      const text = await textFormsLink(db, practice, record, new URL(request.url).origin);
+      return json({ text });
+    }
+    if (b.operation === 'text-opt-out' || b.operation === 'text-opt-in') {
+      const phone = e164(record.phone);
+      if (!phone) return json({ error: 'This request has no US mobile number.' }, 409);
+      const out = b.operation === 'text-opt-out';
+      await setOptOut(db, phone, out, `staff:${user.id}`, now);
+      const auditId = crypto.randomUUID();
+      await db.prepare('INSERT INTO audit_events (id, tenant_id, data_json, created_at) VALUES (?, ?, ?, ?)').bind(auditId, TENANT_ID, JSON.stringify({ id: auditId, actor: user.name, actorId: user.id, actorType: 'staff', action: out ? 'Texts stopped at patient request' : 'Texts restarted at patient request', detail: `${record.id} · recorded by staff`, timestamp: now }), now).run();
+      return json({ optedOut: out });
     }
     if (b.operation === 'review-request') {
       if (!reviewRequestAllowed(record, status, options.googleReviewUrl)) return json({ error: options.googleReviewUrl ? 'Review requests open after the patient checks in or staff complete the visit.' : 'Add the practice Google review link in Practice setup first.' }, 409);

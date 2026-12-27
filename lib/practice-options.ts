@@ -38,10 +38,12 @@ export function brandPalette(hex: string): { brand: string; dark: string; soft: 
   return { brand, dark: mix(brand, 0, 0.18), soft: mix(brand, 1, 0.92) };
 }
 export const billingModels: readonly BillingModel[] = ['hybrid', 'membership', 'insurance'];
-export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; brandColor: string; logoDataUrl: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean; telehealthUrl: string; membershipPlans: MembershipPlan[]; memberLine: string };
+export type PracticeOptions = { practiceType: PracticeType; billingModel: BillingModel; membershipAgreement: string; brandColor: string; logoDataUrl: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: BookingMode; specialtyTemplate: SpecialtyTemplateId | ''; familyBooking: boolean; athenaScheduling: boolean; athenaDepartmentId: string; athenaBooking: boolean; textMessages: boolean; verifiedCheckIn: boolean; telehealthUrl: string; membershipPlans: MembershipPlan[]; memberLine: string };
+// verifiedCheckIn: patients confirm their details from a check-in link before they get a QR code (off by default).
+// textMessages: text booked patients a link to their forms and a reminder 30 minutes before the visit (off by default).
 // athenaScheduling: read each doctor's open times from athenahealth (sandbox for now). athenaBooking: also book
 // them back into athenahealth and match or create the patient's chart. Both are off by default.
-export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', brandColor: '', logoDataUrl: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false, telehealthUrl: '', membershipPlans: [], memberLine: '' };
+export const defaultPracticeOptions: PracticeOptions = { practiceType: 'medical', billingModel: 'hybrid', membershipAgreement: '', brandColor: '', logoDataUrl: '', googleReviewUrl: '', paymentsEnabled: false, eligibilityChecks: false, bookingMode: 'request', specialtyTemplate: '', familyBooking: false, athenaScheduling: false, athenaDepartmentId: '', athenaBooking: false, textMessages: false, verifiedCheckIn: false, telehealthUrl: '', membershipPlans: [], memberLine: '' };
 
 const reviewHosts = ['g.page', 'www.google.com', 'google.com', 'search.google.com', 'maps.google.com', 'maps.app.goo.gl', 'g.co'];
 // Only Google review destinations are accepted, so a published practice cannot send patients to an arbitrary site.
@@ -59,9 +61,9 @@ export function readPracticeOptions(input: unknown, previous: Partial<PracticeOp
   const base = { ...defaultPracticeOptions, ...previous };
   const googleReviewUrl = p.googleReviewUrl === undefined ? base.googleReviewUrl : p.googleReviewUrl;
   if (typeof googleReviewUrl !== 'string' || !validReviewUrl(googleReviewUrl.trim())) throw new Error('Enter a Google review link that starts with https:// (for example https://g.page/r/...).');
-  const bool = (key: 'paymentsEnabled' | 'eligibilityChecks' | 'familyBooking' | 'athenaScheduling' | 'athenaBooking') => {
+  const bool = (key: 'paymentsEnabled' | 'eligibilityChecks' | 'familyBooking' | 'athenaScheduling' | 'athenaBooking' | 'textMessages' | 'verifiedCheckIn') => {
     const value = p[key] === undefined ? base[key] : p[key];
-    if (typeof value !== 'boolean') throw new Error('Check the payment, eligibility and family booking settings.');
+    if (typeof value !== 'boolean') throw new Error('Check the payment, eligibility, family booking, text message and check-in settings.');
     return value;
   };
   const bookingMode = p.bookingMode === undefined ? base.bookingMode : p.bookingMode;
@@ -91,7 +93,7 @@ export function readPracticeOptions(input: unknown, previous: Partial<PracticeOp
   if (typeof memberLine !== 'string' || (memberLine.trim() && !/^\+?\d{10,15}$/.test(memberLine.replace(/[\s().-]/g, '')))) throw new Error('Enter a valid member direct line, including area code, or leave it blank.');
   const athenaScheduling = bool('athenaScheduling');
   if (athenaScheduling && !athenaDepartmentId.trim()) throw new Error('Enter the athenahealth department ID to turn on athenahealth scheduling.');
-  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), brandColor: brandColor.trim().toLowerCase(), logoDataUrl, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking'), telehealthUrl: telehealthUrl.trim(), membershipPlans: billingModel === 'insurance' ? [] : membershipPlans, memberLine: billingModel === 'insurance' ? '' : memberLine.trim() };
+  return { practiceType, billingModel, membershipAgreement: billingModel === 'insurance' ? '' : membershipAgreement.trim(), brandColor: brandColor.trim().toLowerCase(), logoDataUrl, googleReviewUrl: googleReviewUrl.trim(), paymentsEnabled: bool('paymentsEnabled'), eligibilityChecks: bool('eligibilityChecks'), bookingMode, specialtyTemplate, familyBooking: bool('familyBooking'), athenaScheduling, athenaDepartmentId: athenaDepartmentId.trim(), athenaBooking: athenaScheduling && bool('athenaBooking'), textMessages: bool('textMessages'), verifiedCheckIn: bool('verifiedCheckIn'), telehealthUrl: telehealthUrl.trim(), membershipPlans: billingModel === 'insurance' ? [] : membershipPlans, memberLine: billingModel === 'insurance' ? '' : memberLine.trim() };
 }
 
 // Payments ---------------------------------------------------------------

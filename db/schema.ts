@@ -117,6 +117,27 @@ export const phiAccessLog = sqliteTable('phi_access_log', {
   action: text('action').notNull(), detail: text('detail').notNull(), createdAt: text('created_at').notNull(),
 }, table => [index('phi_access_log_tenant_created').on(table.tenantId, table.createdAt)]);
 
+// Text messages (forms link and appointment reminder). The body is stored with any link token removed, so the
+// outbox never holds a working credential. status: simulated (demo, nothing sent), sent, failed, opted-out.
+export const textMessages = sqliteTable('text_messages', {
+  id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(), requestId: text('request_id').notNull(),
+  kind: text('kind').notNull(), status: text('status').notNull(), provider: text('provider').notNull(),
+  providerRef: text('provider_ref'), body: text('body').notNull(), error: text('error'), createdAt: text('created_at').notNull(),
+}, table => [index('text_messages_request').on(table.tenantId, table.requestId, table.createdAt)]);
+
+// One reminder per booked appointment, sent by the Worker's scheduled job when remind_at has passed.
+export const textReminders = sqliteTable('text_reminders', {
+  requestId: text('request_id').primaryKey(), tenantId: text('tenant_id').notNull(),
+  remindAt: text('remind_at').notNull(), appointmentAt: text('appointment_at').notNull(), origin: text('origin').notNull(),
+  status: text('status').notNull(), updatedAt: text('updated_at').notNull(),
+}, table => [index('text_reminders_due').on(table.status, table.remindAt)]);
+
+// Numbers that replied STOP (or that staff opted out at the patient's request), by SHA-256 of the E.164 number.
+export const textOptOuts = sqliteTable('text_opt_outs', {
+  tenantId: text('tenant_id').notNull(), phoneHash: text('phone_hash').notNull(),
+  source: text('source').notNull(), createdAt: text('created_at').notNull(),
+}, table => [uniqueIndex('text_opt_outs_phone').on(table.tenantId, table.phoneHash)]);
+
 // Memberships billed by VC Concierge (lib/membership-billing.ts): demo billing, or a Stripe subscription.
 export const memberships = sqliteTable('memberships', {
   id: text('id').primaryKey(), tenantId: text('tenant_id').notNull(), requestId: text('request_id'),

@@ -5,8 +5,13 @@ import { browserJson } from '../lib/browser-json';
 import { EnrollForm, MembershipRow, membershipsApi } from './memberships';
 import type { MembershipPlan, MembershipRecord } from '../lib/membership-billing';
 import { formatCents, paymentDescriptionOptions, type EligibilityResult, type MembershipCheck, type PaymentRecord } from '../lib/practice-options';
+import type { TextRecord } from '../lib/text-messages';
 
-type Summary = { options: { billingModel?: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: string; stripe: boolean; athenaBooking?: boolean }; payments: PaymentRecord[]; passStatus: string | null; reviewAllowed: boolean; reviewRequestedAt: string | null; eligibility: EligibilityResult | null; membershipCheck: MembershipCheck | null; booking: BookingRecord | null };
+type TextSummary = { consent: boolean; consentAt: string | null; mobile: boolean; optedOut: boolean; messages: TextRecord[]; reminder: { remindAt: string; status: string } | null; provider: 'simulated' | 'twilio'; providerNote: string };
+const textStatusLabel = { simulated: 'Simulated (not sent)', sent: 'Sent', failed: 'Failed', 'opted-out': 'Not sent: opted out' } as const;
+const reminderLabel: Record<string, string> = { scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', simulated: 'Simulated (not sent)', failed: 'Failed', 'opted-out': 'Not sent: opted out', late: 'Skipped: booked too close to the visit', cancelled: 'Cancelled' };
+
+type Summary = { options: { billingModel?: string; googleReviewUrl: string; paymentsEnabled: boolean; eligibilityChecks: boolean; bookingMode: string; stripe: boolean; athenaBooking?: boolean; textMessages?: boolean }; payments: PaymentRecord[]; passStatus: string | null; reviewAllowed: boolean; reviewRequestedAt: string | null; eligibility: EligibilityResult | null; membershipCheck: MembershipCheck | null; booking: BookingRecord | null; texts: TextSummary | null };
 const call = (operation: string, payload: Record<string, unknown>, timeoutMs?: number) => browserJson('/api/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation, ...payload }), cache: 'no-store' }, timeoutMs);
 const when = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }).format(new Date(value));
 const membershipLabel = { active: 'Active', 'past-due': 'Payment past due', lapsed: 'Membership ended', 'not-found': 'No membership found', pending: 'Waiting for first payment', unknown: 'Billing system did not answer' } as const;
@@ -51,6 +56,17 @@ export default function RequestOptions({ record, canManage }: { record: Handoff;
           {membershipCheck && <p className="hint">{membershipCheck.message}</p>}
           <button type="button" className="secondary" disabled={busy || !canManage} onClick={() => void act('membership-check', {})}>{membershipCheck ? 'Check again' : 'Check membership'}</button>
         </>}
+      </>}
+
+      <h4>Text messages</h4>
+      {!data.options.textMessages ? <p className="hint">Text messages are off for this practice. Turn them on in Practice setup.</p> : !data.texts ? null : !data.texts.consent ? <p className="hint">The patient did not ask for texts when booking.</p> : <>
+        <dl className="summary"><div><dt>Agreed to texts</dt><dd>{when(data.texts.consentAt!)} ET{data.texts.optedOut ? ' · now opted out (STOP)' : ''}</dd></div><div><dt>Forms</dt><dd>{record.onboarding === 'pending' ? 'Not finished yet' : 'Finished'}</dd></div>{data.texts.reminder && <div><dt>Reminder</dt><dd>{reminderLabel[data.texts.reminder.status] ?? data.texts.reminder.status} · {when(data.texts.reminder.remindAt)} ET</dd></div>}</dl>
+        {data.texts.messages.length ? <ul className="paymentList">{data.texts.messages.map(m => <li key={m.id}><span><strong>{{ intake: 'Forms link', reminder: 'Reminder', 'check-in': 'Check-in link' }[m.kind]}</strong> · {when(m.createdAt)} ET<br/><span className="hint">{m.body}</span></span><span className={`badge text-${m.status}`}>{textStatusLabel[m.status]}{m.error ? ` · ${m.error}` : ''}</span></li>)}</ul> : <p className="hint">No texts yet.</p>}
+        {canManage && <div className="actions">
+          {record.onboarding === 'pending' && !data.texts.optedOut && <button type="button" className="secondary" disabled={busy} onClick={() => void act('text-forms-link', {})}>Text the forms link again</button>}
+          <button type="button" className="secondary" disabled={busy || !data.texts.mobile} onClick={() => void act(data.texts!.optedOut ? 'text-opt-in' : 'text-opt-out', {})}>{data.texts.optedOut ? 'Patient asked to restart texts' : 'Patient asked to stop texts'}</button>
+        </div>}
+        <p className="hint">{data.texts.provider === 'simulated' ? data.texts.providerNote : 'Sent through Twilio.'} Links in texts are hidden here; each works only for this appointment and expires 2 hours after it starts.</p>
       </>}
 
       <h4>Insurance eligibility</h4>
