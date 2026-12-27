@@ -11,10 +11,10 @@ import { logAccess } from '../../../lib/server/access-log';
 import { logError } from '../../../lib/server/log';
 import { athenaProblem, athenaSecretsPresent, availableSlots, liveScheduling, slotKey } from '../../../lib/server/scheduling-source';
 import type { BookingRecord } from '../../../lib/demo';
-import { checkInTextPlanned, textsAfterBooking, textsEnabled } from '../../../lib/server/text-messages';
-import { e164 } from '../../../lib/text-messages';
+import { checkInTextPlanned, newMessagePlan, textsAfterBooking } from '../../../lib/server/text-messages';
+import { emailAddress, reminderAt } from '../../../lib/text-messages';
 import { requestForPatientLink } from '../../../lib/server/patient-link';
-import { checkInState, verifiedCheckInOn } from '../../../lib/check-in';
+import { checkInOf, checkInState, verifiedCheckInOn } from '../../../lib/check-in';
 import { dueAtFor, patientView, readOwnerChange, readPatientUpdate } from '../../../lib/request-tracking';
 
 export const dynamic = 'force-dynamic';
@@ -98,6 +98,11 @@ export async function GET(request: Request) {
     return json({ practice: p, mode: DEPLOYMENT.mode, sampleTimes: DEPLOYMENT.sampleTimes, requests: rows.map(r => redactClinical(withoutSecrets(JSON.parse(r.data)), canViewClinical(user.permissions))), nextCursor, counts, audit: events.results.map(r => JSON.parse(r.data)), user });
   } catch (e) { logError('demo.get', e); return json({ error: 'Storage is not ready. Please try again after setup.' }, 503); }
 }
+// The plan for a check-in link that is still to be sent. Once its time has come, the page shows the link instead.
+function checkInMessagePending(p: Practice, saved: any) {
+  const plan = checkInTextPlanned(p, saved), start = checkInOf(saved)?.appointmentAt;
+  return plan && start && Date.parse(reminderAt(start, plan.leadMinutes)) > Date.now() ? plan : null;
+}
 export async function POST(request: Request) {
   let body: any;
   try { body = await readBrowserJson(request); } catch (error) {
@@ -152,8 +157,13 @@ export async function POST(request: Request) {
       const record = instant ? { ...handoff, booking: { mode: 'instant', slotId: handoff.slotId, bookedAt: handoff.createdAt, emr: { status: live ? 'needs-staff' : 'not-connected', ...(live ? (live.vendor === 'athena' ? { vendor: 'athena' as const, reason: 'Waiting for staff to book it in athenahealth (use the Book in athenahealth button).' } : { reason: 'EHR booking in progress.' }) : {}) } } satisfies BookingRecord } : handoff;
       const token = handoff.onboarding === 'pending' ? newToken() : '';
       if (token) Object.assign(record, { onboardingTokenHash: tokenHash(token) });
-      // Texts (forms link, reminder) only with the patient's agreement, given on the review step.
-      if (body.textConsent === true && textsEnabled(p) && record.action === 'schedule' && e164(record.phone)) Object.assign(record, { textConsentAt: record.createdAt });
+      // Messages (forms link, reminder) only with the patient's agreement, given on the review step. Existing patients
+      // are not asked for an email address when booking, so they give it there if the practice sends email.
+      if (body.textConsent === true && record.action === 'schedule') {
+        const email = record.email || emailAddress(typeof body.messageEmail === 'string' ? body.messageEmail : '') || '';
+        const messagePlan = newMessagePlan(p, { phone: record.phone, email });
+        if (messagePlan) Object.assign(record, { textConsentAt: record.createdAt, messagePlan, ...(messagePlan.channels.includes('email') ? { email } : {}) });
+      }
       // Every request has a due time and a private tracking link for the patient.
       const trackToken = newToken();
       Object.assign(record, { dueAt: dueAtFor(record.action, record.createdAt), statusTokenHash: tokenHash(trackToken) });
@@ -191,7 +201,7 @@ export async function POST(request: Request) {
     if (body.operation === 'onboardingStart' || body.operation === 'onboard') {
       const saved = await requestForPatientLink(db, body.requestId, body.token);
       if (!saved) return json({ errors: ['onboardingLinkError'] }, 404);
-      if (body.operation === 'onboardingStart') return json({ onboarding: saved.onboarding, ...(verifiedCheckInOn(p) ? { checkIn: checkInState(saved), checkInText: checkInTextPlanned(p, saved) } : {}), booking: { language: saved.language, kind: saved.kind, bookingFor: saved.bookingFor, name: saved.name, contactName: saved.contactName, specialtyId: saved.specialtyId, serviceId: saved.serviceId, doctorId: saved.doctorId, slotId: saved.slotId, appointment: saved.appointment } });
+      if (body.operation === 'onboardingStart') return json({ onboarding: saved.onboarding, ...(verifiedCheckInOn(p) ? { checkIn: checkInState(saved), checkInText: checkInMessagePending(p, saved) } : {}), booking: { language: saved.language, kind: saved.kind, bookingFor: saved.bookingFor, name: saved.name, contactName: saved.contactName, specialtyId: saved.specialtyId, serviceId: saved.serviceId, doctorId: saved.doctorId, slotId: saved.slotId, appointment: saved.appointment } });
       if (saved.onboarding !== 'pending') return json({ onboarding: saved.onboarding });
       const patch = body.onboarding && typeof body.onboarding === 'object' ? Object.fromEntries([...onboardingFields, 'formsVersion'].map(k => [k, body.onboarding[k]])) as Partial<Intake> : {};
       const errors = onboardingErrors(p, saved as Intake, patch);

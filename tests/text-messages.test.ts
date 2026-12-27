@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addTextLink, appointmentStart, e164, intakeTextBody, onboardingUrl, readTextProvider, redactLink, reminderAt, reminderDecision, reminderTextBody, textKeyword, textLinkExpiry, textLinkValid, twilioMessageForm, twilioSignature, verifyTwilioSignature, MAX_TEXT_LINKS } from '../lib/text-messages.ts';
+import { addTextLink, appointmentStart, channelsOf, contactHash, e164, emailAddress, emailSubject, leadText, messagePlanOf, pauboxMessage, reachableChannels, readEmailProvider, reminderLeadOptions, intakeTextBody, onboardingUrl, readTextProvider, redactLink, reminderAt, reminderDecision, reminderTextBody, textKeyword, textLinkExpiry, textLinkValid, twilioMessageForm, twilioSignature, verifyTwilioSignature, MAX_TEXT_LINKS } from '../lib/text-messages.ts';
 import { defaultPracticeOptions, readPracticeOptions } from '../lib/practice-options.ts';
 
 const token = 'a'.repeat(64);
@@ -32,9 +32,9 @@ test('the forms text carries only the practice name and a link', () => {
 });
 
 test('the reminder gives the local time and links to forms only while they are open', () => {
-  const at = '2026-12-07T15:00:00.000Z'; // 10:00 AM in New York
-  assert.equal(reminderTextBody('en', 'Clinic', at, false), 'Clinic: Reminder: your appointment is today at 10:00 AM. Reply STOP to opt out.');
-  assert.equal(reminderTextBody('en', 'Clinic', at, true, link), `Clinic: Reminder: your appointment is today at 10:00 AM. Your forms are not finished yet: ${link} Reply STOP to opt out.`);
+  const at = '2026-12-07T15:00:00.000Z', now = new Date('2026-12-07T14:30:00Z'); // 10:00 AM in New York
+  assert.equal(reminderTextBody('en', 'Clinic', at, false, { now }), 'Clinic: Reminder: your appointment is today at 10:00 AM. Reply STOP to opt out.');
+  assert.equal(reminderTextBody('en', 'Clinic', at, true, { link, now }), `Clinic: Reminder: your appointment is today at 10:00 AM. Your forms are not finished yet: ${link} Reply STOP to opt out.`);
   assert.ok(!reminderTextBody('en', 'Clinic', at, true).includes('forms'));
   assert.match(reminderTextBody('es', 'Clinic', at, false), /10:00/);
 });
@@ -108,4 +108,55 @@ test('Twilio webhook signatures are checked', async () => {
   assert.ok(!await verifyTwilioSignature(url, { ...params, Digits: '9999' }, '0/KCTR6DLpKmkAf8muzZqo1nDgQ=', '12345'));
   assert.ok(!await verifyTwilioSignature(url, params, null, '12345'));
   assert.ok(!await verifyTwilioSignature(url, params, '0/KCTR6DLpKmkAf8muzZqo1nDgQ=', ''));
+});
+
+test('the practice chooses the channel and the send time', () => {
+  assert.equal(defaultPracticeOptions.messageChannel, 'text');
+  assert.equal(defaultPracticeOptions.reminderLeadMinutes, 30);
+  const o = readPracticeOptions({ messageChannel: 'both', reminderLeadMinutes: 1440 });
+  assert.deepEqual([o.messageChannel, o.reminderLeadMinutes], ['both', 1440]);
+  assert.throws(() => readPracticeOptions({ messageChannel: 'fax' as 'text' }), /text message, email or both/);
+  for (const bad of [0, 31, -30, '30', null]) assert.throws(() => readPracticeOptions({ reminderLeadMinutes: bad }), /reminder/);
+  for (const minutes of reminderLeadOptions) for (const language of ['en', 'es', 'pt', 'ru', 'ht'] as const) assert.ok(leadText(minutes, language));
+  assert.equal(reminderAt('2026-12-07T15:00:00.000Z', 1440), '2026-12-06T15:00:00.000Z');
+  assert.deepEqual(channelsOf('both'), ['text', 'email']);
+});
+
+test('a patient keeps the channels and time they agreed to', () => {
+  assert.equal(messagePlanOf({}), null);
+  assert.deepEqual(messagePlanOf({ textConsentAt: 'x' }), { channels: ['text'], leadMinutes: 30 });
+  assert.deepEqual(messagePlanOf({ textConsentAt: 'x', messagePlan: { channels: ['email'], leadMinutes: 60 } }), { channels: ['email'], leadMinutes: 60 });
+  assert.deepEqual(reachableChannels(['text', 'email'], { phone: '555-0142', email: 'a@example.com' }), ['email']);
+  assert.deepEqual(reachableChannels(['text', 'email'], { phone: '(212) 555-0142', email: '' }), ['text']);
+  for (const bad of ['', 'a@b', 'a b@example.com', 'a@example.com,b@example.com', 'a@example.com\r\nBcc: b@example.com']) assert.equal(emailAddress(bad), null, bad);
+});
+
+test('a reminder sent on an earlier day gives the date', () => {
+  const at = '2026-12-08T03:00:00.000Z', now = new Date('2026-12-06T15:00:00Z'); // 10:00 PM on Monday, December 7 in New York
+  assert.match(reminderTextBody('en', 'Clinic', at, false, { now }), /your appointment is on Monday, December 7 at 10:00 PM\./);
+  assert.match(reminderTextBody('es', 'Clinic', at, false, { now }), /su cita es el 7 de diciembre a las/);
+  assert.match(reminderTextBody('ht', 'Clinic', at, false, { now }), /randevou w se 7 desanm a/);
+  assert.match(reminderTextBody('en', 'Clinic', at, false, { now: new Date('2026-12-07T15:00:00Z') }), /is today at 10:00 PM/);
+});
+
+test('emails carry the same facts as texts, without STOP', () => {
+  const body = intakeTextBody('en', 'Clinic', 'new', link, 'email');
+  assert.ok(body.startsWith('Please answer your new-patient questions before your visit: https://'));
+  assert.match(body, /\n\nClinic\n\nThis is an automated message\. To stop these emails, please call the office\.$/);
+  for (const language of ['en', 'es', 'pt', 'ru', 'ht']) assert.ok(!intakeTextBody(language, 'Clinic', 'new', link, 'email').includes('STOP'));
+  assert.equal(emailSubject('en', 'Clinic', 'reminder'), 'Clinic: appointment reminder');
+  assert.ok(!redactLink(body).includes(token));
+});
+
+test('emails are simulated unless Paubox is set up for real patients', async () => {
+  const keys = { PAUBOX_API_KEY: 'key', EMAIL_FROM_ADDRESS: 'visits@clinic.example' };
+  assert.equal(readEmailProvider(keys, true).mode, 'simulated-email');
+  assert.equal(readEmailProvider({}, false).mode, 'simulated-email');
+  assert.equal(readEmailProvider({ ...keys, EMAIL_FROM_ADDRESS: 'not an address' }, false).mode, 'simulated-email');
+  assert.equal(readEmailProvider(keys, false).mode, 'paubox');
+  const { message, ...tracking } = pauboxMessage('visits@clinic.example', 'Clinic "A" <x>\r\nBcc: y', 'p@example.com', 'Hi\nthere', 'Body').data;
+  assert.deepEqual(message.headers, { subject: 'Hi there', from: '"Clinic A x Bcc: y" <visits@clinic.example>' });
+  assert.deepEqual(message.recipients, ['p@example.com']);
+  assert.deepEqual(tracking, { override_open_tracking: false, override_link_tracking: false });
+  assert.equal(await contactHash('email', 'P@Example.com'), await contactHash('email', 'p@example.com'));
 });

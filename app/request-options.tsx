@@ -5,9 +5,9 @@ import { browserJson } from '../lib/browser-json';
 import { EnrollForm, MembershipRow, membershipsApi } from './memberships';
 import type { MembershipPlan, MembershipRecord } from '../lib/membership-billing';
 import { formatCents, paymentDescriptionOptions, type EligibilityResult, type MembershipCheck, type PaymentRecord } from '../lib/practice-options';
-import type { TextRecord } from '../lib/text-messages';
+import { byText, channelOption, leadText, type MessageChannel, type MessagePlan, type TextRecord } from '../lib/text-messages';
 
-type TextSummary = { consent: boolean; consentAt: string | null; mobile: boolean; optedOut: boolean; messages: TextRecord[]; reminder: { remindAt: string; status: string } | null; provider: 'simulated' | 'twilio'; providerNote: string };
+type TextSummary = { consent: boolean; consentAt: string | null; plan: MessagePlan | null; reachable: MessageChannel[]; stopped: MessageChannel[]; optedOut: boolean; messages: TextRecord[]; reminder: { remindAt: string; status: string } | null; providerNote: string };
 const textStatusLabel = { simulated: 'Simulated (not sent)', sent: 'Sent', failed: 'Failed', 'opted-out': 'Not sent: opted out' } as const;
 const reminderLabel: Record<string, string> = { scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', simulated: 'Simulated (not sent)', failed: 'Failed', 'opted-out': 'Not sent: opted out', late: 'Skipped: booked too close to the visit', cancelled: 'Cancelled' };
 
@@ -58,15 +58,15 @@ export default function RequestOptions({ record, canManage }: { record: Handoff;
         </>}
       </>}
 
-      <h4>Text messages</h4>
-      {!data.options.textMessages ? <p className="hint">Text messages are off for this practice. Turn them on in Practice setup.</p> : !data.texts ? null : !data.texts.consent ? <p className="hint">The patient did not ask for texts when booking.</p> : <>
-        <dl className="summary"><div><dt>Agreed to texts</dt><dd>{when(data.texts.consentAt!)} ET{data.texts.optedOut ? ' · now opted out (STOP)' : ''}</dd></div><div><dt>Forms</dt><dd>{record.onboarding === 'pending' ? 'Not finished yet' : 'Finished'}</dd></div>{data.texts.reminder && <div><dt>Reminder</dt><dd>{reminderLabel[data.texts.reminder.status] ?? data.texts.reminder.status} · {when(data.texts.reminder.remindAt)} ET</dd></div>}</dl>
-        {data.texts.messages.length ? <ul className="paymentList">{data.texts.messages.map(m => <li key={m.id}><span><strong>{{ intake: 'Forms link', reminder: 'Reminder', 'check-in': 'Check-in link' }[m.kind]}</strong> · {when(m.createdAt)} ET<br/><span className="hint">{m.body}</span></span><span className={`badge text-${m.status}`}>{textStatusLabel[m.status]}{m.error ? ` · ${m.error}` : ''}</span></li>)}</ul> : <p className="hint">No texts yet.</p>}
+      <h4>Patient messages</h4>
+      {!data.options.textMessages ? <p className="hint">Patient messages are off for this practice. Turn them on in Practice setup.</p> : !data.texts ? null : !data.texts.consent ? <p className="hint">The patient did not ask for messages when booking.</p> : <>
+        <dl className="summary"><div><dt>Agreed to messages</dt><dd>{when(data.texts.consentAt!)} ET · {byText(channelOption(data.texts.plan!.channels))}, reminder {leadText(data.texts.plan!.leadMinutes)} before{data.texts.stopped.length ? ` · opted out of ${data.texts.stopped.map(c => c === 'text' ? 'texts' : 'emails').join(' and ')}` : ''}</dd></div><div><dt>Forms</dt><dd>{record.onboarding === 'pending' ? 'Not finished yet' : 'Finished'}</dd></div>{data.texts.reminder && <div><dt>Reminder</dt><dd>{reminderLabel[data.texts.reminder.status] ?? data.texts.reminder.status} · {when(data.texts.reminder.remindAt)} ET</dd></div>}</dl>
+        {data.texts.messages.length ? <ul className="paymentList">{data.texts.messages.map(m => <li key={m.id}><span><strong>{{ intake: 'Forms link', reminder: 'Reminder', 'check-in': 'Check-in link' }[m.kind]}</strong> · {m.channel === 'email' ? 'Email' : 'Text'} · {when(m.createdAt)} ET<br/><span className="hint">{m.body}</span></span><span className={`badge text-${m.status}`}>{textStatusLabel[m.status]}{m.error ? ` · ${m.error}` : ''}</span></li>)}</ul> : <p className="hint">No messages yet.</p>}
         {canManage && <div className="actions">
-          {record.onboarding === 'pending' && !data.texts.optedOut && <button type="button" className="secondary" disabled={busy} onClick={() => void act('text-forms-link', {})}>Text the forms link again</button>}
-          <button type="button" className="secondary" disabled={busy || !data.texts.mobile} onClick={() => void act(data.texts!.optedOut ? 'text-opt-in' : 'text-opt-out', {})}>{data.texts.optedOut ? 'Patient asked to restart texts' : 'Patient asked to stop texts'}</button>
+          {record.onboarding === 'pending' && !data.texts.optedOut && <button type="button" className="secondary" disabled={busy} onClick={() => void act('text-forms-link', {})}>Send the forms link again</button>}
+          <button type="button" className="secondary" disabled={busy || !data.texts.reachable.length} onClick={() => void act(data.texts!.optedOut ? 'text-opt-in' : 'text-opt-out', {})}>{data.texts.optedOut ? 'Patient asked to restart messages' : 'Patient asked to stop messages'}</button>
         </div>}
-        <p className="hint">{data.texts.provider === 'simulated' ? data.texts.providerNote : 'Sent through Twilio.'} Links in texts are hidden here; each works only for this appointment and expires 2 hours after it starts.</p>
+        <p className="hint">{data.texts.providerNote} Links in messages are hidden here; each works only for this appointment and expires 2 hours after it starts.</p>
       </>}
 
       <h4>Insurance eligibility</h4>
