@@ -3,14 +3,14 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { PassImage } from '../appointment-pass';
 import { browserJson } from '../../lib/browser-json';
 import { brandPalette } from '../../lib/practice-options';
-import { OFFICE_TIME_ZONE } from '../../lib/text-messages';
+import { OFFICE_TIME_ZONE, type MessageChannel } from '../../lib/text-messages';
 import { checkInWord, t, type Word } from '../../lib/i18n';
 import type { Language } from '../../lib/demo';
 import type { VisitKind } from '../../lib/visit-kinds';
 import type { ChallengeKind, CheckInDetails, CheckInField, CheckInState } from '../../lib/check-in';
 
 type Intro = { practiceName: string; brandColor: string; visitKind: VisitKind; language: Language; challenge: ChallengeKind; bookingFor: string; state: CheckInState };
-type Opened = Intro & { formsOpen: boolean; arrived: boolean; enRoute: boolean; verifiedAt: string | null; appointmentAt: string; name: string; contactName: string; contactRelationship: string; kind: 'new' | 'existing'; textsOn: boolean; details: CheckInDetails; choices: { insurance: boolean; carriers: string[]; selfPay: boolean; referral: boolean } };
+type Opened = Intro & { formsOpen: boolean; arrived: boolean; enRoute: boolean; verifiedAt: string | null; appointmentAt: string; name: string; contactName: string; contactRelationship: string; kind: 'new' | 'existing'; messageChannels: MessageChannel[]; details: CheckInDetails; choices: { insurance: boolean; carriers: string[]; selfPay: boolean; referral: boolean } };
 const call = (operation: string, payload: Record<string, unknown>) => browserJson('/api/check-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation, ...payload }), cache: 'no-store' });
 
 // The patient's check-in link: identity question, review and correct details, then the QR code. Telehealth visits and
@@ -73,7 +73,7 @@ export default function VerifyAndCheckIn() {
       <p>{trVisit(opened.verifiedAt ? 'checkInAgainNote' : 'checkInReviewNote')}</p>
       <dl className="summary">{(owner || other) && <div><dt>{tr(owner ? 'owner' : 'requestedBy')}</dt><dd>{opened.contactName}</dd></div>}<div><dt>{tr(owner ? 'petName' : other ? 'patientName' : 'name')}</dt><dd>{opened.name}</dd></div></dl>
       <p className="hint">{tr('checkInNameNote')}</p>
-      <div className="fields">{input('phone', owner ? 'ownerPhone' : other ? 'yourPhone' : 'phone', 'tel', true, opened.textsOn ? tr('checkInTextsNote') : '')}{input('email', owner ? 'ownerEmail' : other ? 'yourEmail' : 'email', 'email', opened.kind === 'new')}{input('address', owner ? 'ownerAddress' : 'address', 'text', opened.kind === 'new' || houseCall, houseCall ? tr('houseCallAddressNote') : '')}</div>
+      <div className="fields">{input('phone', owner ? 'ownerPhone' : other ? 'yourPhone' : 'phone', 'tel', true, opened.messageChannels.includes('text') ? tr('checkInTextsNote') : '')}{input('email', owner ? 'ownerEmail' : other ? 'yourEmail' : 'email', 'email', opened.kind === 'new', opened.messageChannels.includes('email') ? tr('checkInEmailsNote') : '')}{input('address', owner ? 'ownerAddress' : 'address', 'text', opened.kind === 'new' || houseCall, houseCall ? tr('houseCallAddressNote') : '')}</div>
       {opened.choices.insurance && <><h3 className="verifyHeading">{tr('coverage')}</h3>
       <div className="options"><button type="button" aria-pressed={details.coverage === 'insurance'} className={details.coverage === 'insurance' ? 'choice selected' : 'choice'} onClick={() => change({ coverage: 'insurance' })}>{tr('insurance')}</button>{opened.choices.selfPay && <button type="button" aria-pressed={details.coverage === 'self-pay'} className={details.coverage === 'self-pay' ? 'choice selected' : 'choice'} onClick={() => change({ coverage: 'self-pay', carrier: '', memberId: '', referral: '' })}>{tr('selfPay')}</button>}</div>
       {details.coverage === 'insurance' && <div className="fields"><label className="field"><span>{tr('carrier')}</span><select required value={opened.choices.carriers.includes(details.carrier) ? details.carrier : ''} onChange={e => change({ carrier: e.target.value })}><option value="">{tr('choose')}</option>{opened.choices.carriers.map(c => <option key={c}>{c}</option>)}</select></label>{input('memberId', 'memberId')}{opened.choices.referral && input('referral', 'referralInfo')}</div>}</>}

@@ -63,7 +63,7 @@ test('a house call needs an address, and a membership-only practice needs no cov
 test('telehealth visits and house calls are never promised a QR code', () => {
   const link = checkInUrl('https://demo.example', 'thin-abc', 'a'.repeat(64));
   for (const kind of ['telehealth', 'house-call'] as const) for (const language of ['en', 'es', 'pt', 'ru', 'ht'])
-    assert.ok(!/QR/.test(checkInTextBody(language, 'Clinic', link, kind) + reminderTextBody(language, 'Clinic', at, true, link, true, kind)));
+    assert.ok(!/QR/.test(checkInTextBody(language, 'Clinic', link, { visitKind: kind }) + reminderTextBody(language, 'Clinic', at, true, { link, checkIn: true, visitKind: kind })));
   assert.equal(checkInWord('checkInButton', 'telehealth'), 'checkInButtonVisit');
   assert.equal(checkInWord('checkInButton', 'in-person'), 'checkInButton');
   assert.equal(checkInWord('checkInConfirm', 'house-call'), 'checkInConfirm');
@@ -73,6 +73,6 @@ test('check-in texts carry only the practice name and a link, and stored copies 
   const body = checkInTextBody('en', 'Clinic', link);
   assert.equal(body, `Clinic: please check in before your visit. Confirm your details to get your QR code: ${link} Reply STOP to opt out.`);
   assert.match(redactLink(body), /\/verify#thin-abc\.\[link\] Reply STOP/);
-  assert.match(reminderTextBody('en', 'Clinic', at, true, link, true), /Check in to get your QR code: https/);
-  assert.ok(!reminderTextBody('en', 'Clinic', at, false, undefined, false).includes('QR'));
+  assert.match(reminderTextBody('en', 'Clinic', at, true, { link, checkIn: true }), /Check in to get your QR code: https/);
+  assert.ok(!reminderTextBody('en', 'Clinic', at, false).includes('QR'));
 });

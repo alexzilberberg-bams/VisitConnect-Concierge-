@@ -47,7 +47,8 @@ try {
   p = await publish({ bookingMode: 'instant', textMessages: true, verifiedCheckIn: true, eligibilityChecks: true });
   const slot = (await times(p))[0];
   const booked = await demo('submit', { intake: intake(p, 'Robin Example', slot.id), textConsent: true }, 201, '');
-  assert.deepEqual(booked.texts, { formsTexted: true, reminder: true });
+  const plan = { channels: ['text'], leadMinutes: 30 };
+  assert.deepEqual(booked.texts, { formsTexted: true, reminder: true, plan, soon: false });
   assert.equal((await staff('status', { requestId: booked.requestId })).pass, null);
   const textsOf = async id => (await post('/api/options', 'summary', { requestId: id })).texts;
   let texts = await textsOf(booked.requestId);
@@ -58,7 +59,7 @@ try {
   assert.equal((await fetch(`${origin}/cdn-cgi/handler/scheduled`)).status, 200);
   for (let i = 0; i < 20 && texts.reminder.status !== 'simulated'; i++) { await new Promise(r => setTimeout(r, 250)); texts = await textsOf(booked.requestId); }
   const due = texts.messages.find(m => m.kind === 'reminder');
-  assert.match(due.body, /your appointment is today at .* Check in to get your QR code: \S+\/verify#thin-[a-zA-Z0-9-]+\.\[link\]/);
+  assert.match(due.body, /your appointment is .* at .* Check in to get your QR code: \S+\/verify#thin-[a-zA-Z0-9-]+\.\[link\]/);
   assert.ok(!/[a-f0-9]{64}|Robin/.test(due.body));
 
   // The link reveals nothing about the patient until the date of birth is right.
@@ -103,7 +104,7 @@ try {
   // Wrong answers lock the link, even for the right answer, until staff create a new one.
   p = await publish({ bookingMode: 'request', textMessages: true, verifiedCheckIn: true });
   const requested = await demo('submit', { intake: intake(p, 'Jamie Example', (await times(p))[1].id), textConsent: true }, 201, '');
-  assert.deepEqual(requested.texts, { formsTexted: true, reminder: false });
+  assert.deepEqual(requested.texts, { formsTexted: true, reminder: false, plan, soon: false });
   const requestLink = { requestId: requested.requestId, token: requested.onboardingToken };
   assert.equal((await patient('verify-open', requestLink)).state, 'unconfirmed');
   await demo('onboard', { ...requestLink, onboarding: forms(p, 'Jamie Example') }, 200, '');
@@ -121,8 +122,8 @@ try {
   await staff('check-in-link', { requestId: requested.requestId, appointmentAt });
   for (let i = 0; i < 6; i++) await errors('verify-open', { ...parse(made.link), answer: '2000-01-01' }, 403, 'checkInAnswerError');
   await errors('verify-open', { ...parse(made.link), answer: dob }, 429, 'checkInLocked');
-  const sent = await staff('check-in-link', { requestId: requested.requestId, send: 'text' });
-  assert.equal(sent.text.kind, 'check-in'); assert.equal(sent.text.status, 'simulated'); assert.equal(sent.checkIn.appointmentAt, appointmentAt);
+  const sent = await staff('check-in-link', { requestId: requested.requestId, send: 'message' });
+  assert.equal(sent.messages[0].kind, 'check-in'); assert.equal(sent.messages[0].status, 'simulated'); assert.equal(sent.checkIn.appointmentAt, appointmentAt);
   const again = await patient('verify-open', { ...parse(made.link), answer: dob });
   // Two confirmations at once: the pass is issued once per version, and the last QR code works.
   const both = await Promise.all([0, 1].map(async () => { const r = await fetch(`${origin}/api/check-in`, { method: 'POST', headers: { 'Content-Type': 'application/json', origin }, body: JSON.stringify({ operation: 'verify-confirm', ...parse(made.link), answer: dob, confirmed: true, details: again.details }) }); return { status: r.status, body: await r.json() }; }));
@@ -154,7 +155,7 @@ try {
     return visitLink;
   };
   const tele = await bookKind('telehealth', 'Taylor Example');
-  assert.match((await staff('check-in-link', { requestId: tele.requestId, send: 'text' })).text.body, /Confirm your details to open your visit pass: /);
+  assert.match((await staff('check-in-link', { requestId: tele.requestId, send: 'message' })).messages[0].body, /Confirm your details to open your visit pass: /);
   const teleOpen = await patient('verify-open', { ...tele, answer: dob });
   assert.equal(teleOpen.visitKind, 'telehealth');
   const telePass = await patient('verify-confirm', { ...tele, answer: dob, confirmed: true, details: teleOpen.details });

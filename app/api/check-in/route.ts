@@ -7,6 +7,7 @@ import { logError } from '../../../lib/server/log';
 import { requestForPatientLink } from '../../../lib/server/patient-link';
 import { clearLimit, LIMITS, overLimit, sweepLimits } from '../../../lib/server/rate-limit';
 import { issuePatientLink, scheduleCheckInText, textCheckInLink, textsEnabled } from '../../../lib/server/text-messages';
+import { messagePlanOf } from '../../../lib/text-messages';
 import { challengeKind, challengePassed, checkInClosed, checkInDetails, checkInOf, checkInState, checkInUrl, readCheckInDetails, updatedFields, verifiedCheckInOn, type CheckInRecord } from '../../../lib/check-in';
 import { nextVisitActions, readEtaMinutes, readVisitAddress, telehealthReadyOpen, visitKindOf, isVisitKind, type VisitKind } from '../../../lib/visit-kinds';
 import { defaultPracticeOptions } from '../../../lib/practice-options';
@@ -57,7 +58,7 @@ async function patientCheckIn(db:D1DatabaseLike, b:Record<string,any>) {
   const formsOpen=saved.onboarding==='pending';
   // A house call may already have an address that staff entered on its pass.
   const current={...checkInDetails(saved),...(visitKind==='house-call'&&pass?.visit_address?{address:pass.visit_address}:{})};
-  if(b.operation==='verify-open') return json({...intro,formsOpen,arrived:pass?.status==='arrived',enRoute:pass?.status==='en-route',verifiedAt:checkIn.verifiedAt??null,appointmentAt:checkIn.appointmentAt,name:saved.name,contactName:saved.contactName,contactRelationship:saved.contactRelationship,kind:saved.kind,textsOn:Boolean(saved.textConsentAt)&&textsEnabled(practice),details:current,choices:{insurance:insuranceOffered(practice),carriers:practice.carriers,selfPay:practice.selfPay,referral:practice.referralServices.includes(saved.serviceId)}});
+  if(b.operation==='verify-open') return json({...intro,formsOpen,arrived:pass?.status==='arrived',enRoute:pass?.status==='en-route',verifiedAt:checkIn.verifiedAt??null,appointmentAt:checkIn.appointmentAt,name:saved.name,contactName:saved.contactName,contactRelationship:saved.contactRelationship,kind:saved.kind,messageChannels:textsEnabled(practice)?messagePlanOf(saved)?.channels??[]:[],details:current,choices:{insurance:insuranceOffered(practice),carriers:practice.carriers,selfPay:practice.selfPay,referral:practice.referralServices.includes(saved.serviceId)}});
   if(formsOpen) return fail('checkInFormsFirst',409);
   if(pass?.status==='arrived') return fail(visitKind==='in-person'?'checkInArrived':'checkInArrivedVisit',409);
   // Checking in again would reset the pass while the clinician is driving there.
@@ -115,8 +116,8 @@ export async function POST(request:Request) {
     const ready=intake.action==='schedule'&&intake.consent===true&&signedByExpectedPerson(intake)&&intake.formsVersion===practice.formsVersion;
     const now=new Date().toISOString();
     const audit=(action:string)=>{const id=crypto.randomUUID();return db.prepare('INSERT INTO audit_events(id,tenant_id,data_json,created_at) SELECT ?,?,?,? WHERE changes()=1').bind(id,TENANT_ID,JSON.stringify({id,actor:user?.name??'Patient',actorId:user?.id??null,actorType:user?'staff':'pass-holder',action,detail:requestId,timestamp:now}),now);};
-    // Staff confirm the time (for a request). A patient who agreed to texts gets the link 30 minutes before the visit;
-    // staff can also text it now (send: 'text') or create a link to copy or email (send: 'copy').
+    // Staff confirm the time (for a request). A patient who agreed to messages gets the link before the visit;
+    // staff can also send it now (send: 'message') or create a link to copy or email (send: 'copy').
     if(b.operation==='check-in-link') {
       if(!verifiedCheckInOn(practice)) return json({error:'Turn on check-in before the QR code in Practice setup first.'},409);
       if(intake.action!=='schedule') return json({error:'Check-in is for appointment requests only.'},409);
@@ -131,23 +132,23 @@ export async function POST(request:Request) {
         checkIn={status:'waiting',appointmentAt:new Date(date).toISOString()};
       }
       if(!checkIn||checkInClosed(checkIn)) return json({error:'This appointment has passed.'},409);
-      if(b.send==='text') {
-        if(!textsEnabled(practice)) return json({error:'Turn on text messages in Practice setup first.'},409);
-        if(!intake.textConsentAt) return json({error:'The patient did not agree to text messages when booking.'},409);
-        const recent=await db.prepare("SELECT COUNT(*) AS count FROM text_messages WHERE tenant_id=? AND request_id=? AND kind='check-in' AND created_at>?").bind(TENANT_ID,requestId,new Date(Date.now()-86_400_000).toISOString()).first<{count:number}>();
-        if(Number(recent?.count)>=3) return json({error:'The check-in link was already texted 3 times today.'},429);
+      if(b.send==='message') {
+        if(!textsEnabled(practice)) return json({error:'Turn on patient messages in Practice setup first.'},409);
+        if(!intake.textConsentAt) return json({error:'The patient did not agree to messages when booking.'},409);
+        const recent=await db.prepare("SELECT COUNT(DISTINCT created_at) AS count FROM text_messages WHERE tenant_id=? AND request_id=? AND kind='check-in' AND created_at>?").bind(TENANT_ID,requestId,new Date(Date.now()-86_400_000).toISOString()).first<{count:number}>();
+        if(Number(recent?.count)>=3) return json({error:'The check-in link was already sent 3 times today.'},429);
       }
       intake.checkIn=checkIn;
       const eventId=crypto.randomUUID();
       await db.batch([
         db.prepare("UPDATE intake_requests SET data_json=json_set(data_json,'$.checkIn',json(?)) WHERE tenant_id=? AND id=? AND COALESCE(json_extract(data_json,'$.checkIn.status'),'waiting')=?").bind(JSON.stringify(checkIn),TENANT_ID,requestId,checkIn.status),
-        db.prepare('INSERT INTO audit_events(id,tenant_id,data_json,created_at) SELECT ?,?,?,? WHERE changes()=1').bind(eventId,TENANT_ID,JSON.stringify({id:eventId,actor:user!.name,actorId:user!.id,actorType:'staff',action:b.send==='text'?'Check-in link sent by text':b.send==='copy'?'Check-in link created':'Appointment time confirmed for check-in',detail:`${requestId} · appointment ${checkIn.appointmentAt}`,timestamp:now}),now),
+        db.prepare('INSERT INTO audit_events(id,tenant_id,data_json,created_at) SELECT ?,?,?,? WHERE changes()=1').bind(eventId,TENANT_ID,JSON.stringify({id:eventId,actor:user!.name,actorId:user!.id,actorType:'staff',action:b.send==='message'?'Check-in link sent to the patient':b.send==='copy'?'Check-in link created':'Appointment time confirmed for check-in',detail:`${requestId} · appointment ${checkIn.appointmentAt}`,timestamp:now}),now),
       ]);
       // A new link also gives a patient who was locked out another try.
       await clearLimit(db,challengeKey(requestId));
       const origin=new URL(request.url).origin;
       const textScheduled=checkIn.status==='waiting'&&await scheduleCheckInText(db,practice,intake,origin);
-      if(b.send==='text') return json({checkIn,text:await textCheckInLink(db,practice,intake,origin)});
+      if(b.send==='message') return json({checkIn,messages:await textCheckInLink(db,practice,intake,origin)});
       if(b.send!=='copy') return json({checkIn,textScheduled});
       return json({checkIn,textScheduled,link:await issuePatientLink(db,intake,origin,new Date(),checkInUrl)});
     }
